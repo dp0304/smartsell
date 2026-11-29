@@ -16,6 +16,9 @@
 <h1>SmartSell Worker</h1>
 <p id="state" class="muted">讀取中…</p>
 <p id="files" class="warn" hidden>還沒開啟「允許存取檔案網址」，上傳影片會失敗。請在這個擴充功能的「詳細資料」開啟它。</p>
+<p id="proxy" class="muted" hidden></p>
+<p id="proxy-auth" hidden><button id="allow-proxy" type="button">允許代理登入 / Allow proxy sign-in</button><br><span class="muted">讓 SmartSell 用這台機器設定的代理帳號密碼回答代理伺服器（只用於 X、TikTok 的網站）。 / Lets SmartSell answer this machine's proxy with its username and password (X and TikTok sites only).</span></p>
+<p id="keep" hidden><span class="muted">登入複製：這個 Chrome 保留了寫入 X、TikTok Cookie 的權限。 / Sign-in copies: this Chrome keeps permission to store X and TikTok cookies.</span><br><button id="forget" type="button">撤回 / Take back</button></p>
 <p class="muted">只操作 SmartSell 自己開的分頁（在名為 SmartSell 的視窗裡）。Worker 操作時，Chrome 頂端會顯示「已開始對這個瀏覽器進行偵錯」；按「取消」會中斷那一則。</p>
 <script src="popup.js"></script>
 </body>

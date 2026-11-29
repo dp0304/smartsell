@@ -3,6 +3,8 @@ import { fromAgent, requireHuman } from '../../agent-actor.js';
 import { audit } from './input.js';
 import { resubmitMachineTargets, workerEngine } from './channel-settings.js';
 import { remoteOperations } from '../remote/settings.js';
+import { machineProxyOperations } from '../proxy/settings.js';
+import { sessionTransferOperations } from '../transfer/ops.js';
 
 /**
  * Machine operations (phase1-design §3.2, §4.6, Appendix B.3) under their full hub_* names, outside account's op() prefix.
@@ -95,4 +97,7 @@ export const machineOperations: Operation[] = [
   },
   // E50: remote control of this machine's Chrome and phone (person only).
   ...remoteOperations,
+  // E57: the machine's proxy for platform traffic, and copying a sign-in between machines (person only).
+  ...machineProxyOperations,
+  ...sessionTransferOperations,
 ];

@@ -4,6 +4,7 @@ import { PermitError, parseConsumePermitDecision, parseSubmitPermitDecision, typ
 import type { Report } from './workflow.ts';
 import { parseSocialStatusClaim, parseSocialStatusResult, type SocialStatusClaim, type SocialStatusResult } from './social-status.ts';
 import type { ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Request, HeartbeatV2Response, JobReport, RemoteNextRequest, RemoteNextResponse, RemoteResultRequest } from '../../../packages/contracts/src/phase1.ts';
+import type { MachineProxyReport, MachineTasksRequest, MachineTasksResponse, SessionTransferStep, SessionTransferStepResponse } from '../../../packages/contracts/src/machine-tasks.ts';
 import { guardSocketTypeOfService } from './socket-guard.ts';
 
 // Every signed hub request goes through global fetch: keep a reset hub connection from crashing the Worker (socket-guard.ts).
@@ -316,7 +317,8 @@ export class SignedDeviceClient implements SubmitPermitClient {
 
 /** Signed actions of the Phase 1 job protocol. Media and evidence embed their scope in the action string. */
 export type DeviceProtocolAction = 'heartbeat' | 'jobs.claim' | 'jobs.report' | 'jobs.go' | 'driver_config.read' | 'channels.register'
-  | `media.read:${string}:${string}:${number}` | `evidence.upload:${string}:${number}` | 'remote.next' | `remote.result:${string}`;
+  | `media.read:${string}:${string}:${number}` | `evidence.upload:${string}:${number}` | 'remote.next' | `remote.result:${string}`
+  | 'machine_tasks.next' | `session_transfer.step:${string}` | 'machine_proxy.report';
 
 /** A non-2xx hub response. `details` carries extra fields of the error envelope (for example `expected` of SEQ_GAP). */
 export class DeviceHttpError extends Error {
@@ -433,10 +435,10 @@ export class DeviceProtocolClient {
   }
 
   async #json<T>(method: 'POST' | 'PUT', path: string, action: DeviceProtocolAction, payload: unknown, timeoutMs: number,
-    raw?: { bytes: Uint8Array; headers: Record<string, string> }): Promise<DeviceExchange<T>> {
+    raw?: { bytes: Uint8Array; headers: Record<string, string> }, signal?: AbortSignal): Promise<DeviceExchange<T>> {
     const body = raw ? raw.bytes : Buffer.from(JSON.stringify(payload));
     const { response, sentAt } = await this.#call(method, path, action, body, timeoutMs,
-      raw ? raw.headers : { 'content-type': 'application/json' });
+      raw ? raw.headers : { 'content-type': 'application/json' }, signal);
     const receivedAt = this.#localNow();
     if (!response.ok) throw await httpError(response, receivedAt);
     let parsed: unknown;
@@ -465,6 +467,17 @@ export class DeviceProtocolClient {
   remoteResult(body: RemoteResultRequest, timeoutMs = 30_000) {
     opaqueId(body.command_id, 'command_id');
     return this.#json<{ accepted: boolean }>('POST', '/api/v1/device/remote/result', `remote.result:${body.command_id}`, body, timeoutMs);
+  }
+  /** E57: long poll for this machine's session transfers and proxy settings (the hub holds it up to wait_ms). */
+  machineTasksNext(body: MachineTasksRequest, timeoutMs = 40_000, signal?: AbortSignal) {
+    return this.#json<MachineTasksResponse>('POST', '/api/v1/device/machine-tasks/next', 'machine_tasks.next', body, timeoutMs, undefined, signal);
+  }
+  sessionTransferStep(body: SessionTransferStep, timeoutMs = 30_000) {
+    opaqueId(body.transfer_id, 'transfer_id');
+    return this.#json<SessionTransferStepResponse>('POST', '/api/v1/device/session-transfers/step', `session_transfer.step:${body.transfer_id}`, body, timeoutMs);
+  }
+  machineProxyReport(body: MachineProxyReport, timeoutMs = 15_000) {
+    return this.#json<unknown>('POST', '/api/v1/device/machine-proxy/report', 'machine_proxy.report', body, timeoutMs);
   }
   registerChannels(selections: readonly ChannelSelection[], timeoutMs = 10_000) {
     return this.#json<{ registrations: ChannelRegistration[] }>('POST', '/api/v1/device/channels/register', 'channels.register',

@@ -32,6 +32,26 @@ Worker 有兩種方式，在 App 的「用哪個 Chrome 發文」切換：
 
 主人在網頁的機器頁開啟遙控、列出允許的網站或 App 後，AI 助手可以用 `browser_open`／`browser_act` 在這台電腦的「SmartSell」視窗操作那些網站（需要「你自己的 Chrome」），或用 `phone_act` 操作插在這台電腦的 Android 手機（需要 adb 與 USB 偵錯）。Worker 會照同一份清單擋下範圍外的網站與 App，遇到登入、驗證碼、付款或受保護的畫面就交還主人。adb 會在 PATH、`SMARTSELL_ADB`、Android SDK（`ANDROID_HOME`）、Homebrew 與 winget 的位置尋找；從 Finder 或開始功能表打開的 App 拿不到終端機的 PATH，所以不必另外設定。
 
+## 複製登入（E57）
+
+主人在網頁的帳號頁按「從另一台機器複製登入」後，兩台 Worker 透過中樞的簽章長輪詢（`machine-tasks/next`）協作：帳號綁定的機器（目標）產生一次性的 X25519 金鑰並以裝置金鑰簽章；已登入的機器（來源）驗簽後在 App 跳出本機對話框，列出帳號、目標機器、網域與安全碼（目標機器以通知顯示同一組碼），主人按「複製」才讀取 Cookie。只讀寫平台自己的網域（X：x.com、twitter.com；TikTok：tiktok.com），資料以 X25519＋HKDF-SHA256＋AES-256-GCM 加密給目標並由來源簽章，中樞只轉交密文一次。程式在 `src/session-transfer/`（`crypto.ts`、`cookies.ts`、`stores.ts`、`agent.ts`）與 `src/app/transfer-prompt.ts`。
+
+- 「你自己的 Chrome」：擴充功能的 `cookies` 與平台網域權限是**選用權限**。來源機器的 Chrome 會開 SmartSell 的 `transfer.html`，主人在登入該帳號的設定檔按「從這個 Chrome 複製」時，Chrome 會跳出權限提示（確切文字還沒在真實 Chrome 上記錄，見主人實機驗收檢查表第 15 步）；讀完立刻交還（主人勾了「以後不用再按」的除外）。目標機器沒有權限時也會開這一頁請主人按「允許」，可以勾「以後不用再按」保留，擴充功能小視窗可撤回。
+- 每個帳號一個獨立 Chrome：用 CDP `Storage.getCookies`／`Storage.setCookies` 讀寫那個帳號的 Chrome 設定資料夾（來源機器必須已經有那個資料夾，Worker 不會為了找登入而新建）。
+- 寫入後中樞自動對那個帳號建立「檢查登入」；平台不接受時，網頁請主人到目標機器自己登入。
+
+## 代理（E57）
+
+每台機器一個代理（http、https、socks5，選填帳號密碼），在網頁的機器頁或 App 的「代理」卡片設定，只給 X、TikTok 的流量用（`PROXY_PLATFORM_HOSTS`，其他網站與 Worker 到中樞的連線都直連）。程式在 `src/proxy/`：
+
+- `pac.ts`：只由驗證過的主機名與代理指令組成的 PAC；獨立 Chrome 啟動時加 `--proxy-pac-url=data:…`（`chrome.ts` 只放行這個旗標）。
+- 「你自己的 Chrome」：擴充功能以 `chrome.proxy` 設 PAC（`proxy` 是必要權限，Chrome 不允許它當選用權限），代理的 407 由 `webRequestAuthProvider` 回答（主人要在擴充功能小視窗按一次「允許代理登入」）。這會改變主人自己的 Chrome 連到這些網站的方式；關閉代理時設定會移除。
+- `forwarder.ts`：Chrome 自己不能用的帳密（SOCKS5，或獨立 Chrome 的任何代理帳密）走本機轉送（只聽 127.0.0.1、只接受平台主機 443 的 CONNECT）。
+- `probe.ts`：「測試連線」透過代理對 x.com、www.tiktok.com 做 TLS（驗證憑證）與一個 HEAD，失敗時說明是哪一段。
+- `secrets.ts`：密碼只存在這台的 `proxy-secret.enc`（safeStorage），從不回報中樞。
+
+不做每個帳號一個代理、輪換 IP，或任何讓帳號看起來彼此無關的功能。
+
 ## 開發與測試
 
 使用 Node 24，在根目錄裝好依賴後：
@@ -45,6 +65,7 @@ node --import tsx --test tests/connector-desktop/*.test.ts tests/connector-deskt
 - `tests/connector-desktop/drivers-fixtures.test.ts` 用本機的模擬 X／TikTok 頁面跑真實驅動（需要 Google Chrome）。
 - `tests/connector-desktop/drivers-fixtures-own-chrome.test.ts` 與 `own-chrome.test.ts` 跑同一批驅動，但改用「你自己的 Chrome」：Playwright 的 Chromium 載入真正的擴充功能，原生訊息主機登記在測試用的設定資料夾，不會寫進你自己的 Chrome（需要 `pnpm exec playwright install chromium`）。
 - `tests/e2e-phase1/own-chrome.test.ts` 從 MCP 排程一路跑到兩台機器在各自的「主人 Chrome」發出、網址回到中樞。
+- E57：`session-transfer-e2e.test.ts`（真的中樞＋兩台模擬 Worker，在兩個主人 Chrome 替身之間搬移假的 x.com Cookie）、`session-transfer-crypto.test.ts`、`extension-machine-tasks.test.ts`（擴充功能的權限、PAC 與代理登入）、`machine-proxy.test.ts`（PAC、啟動參數、對本機 HTTP CONNECT 與 SOCKS5 代理測試連線）。測試只用 Playwright 的 Chromium 與假的 Cookie，不開任何真實網站；需要權限提示的地方用預先給好權限的擴充功能副本（真實 Chrome 的權限提示要主人實機確認）。
 - 無介面的 Worker（CI 與 E2E 用）：用法見 `src/headless/runner.ts` 開頭的說明；設定 `SMARTSELL_BROWSER=own_chrome` 改走擴充功能。
 
 本機啟動 App：`pnpm --filter @smartsell/connector-desktop start`（缺 Electron 執行檔時先執行 `node apps/connector-desktop/node_modules/electron/install.js`）。

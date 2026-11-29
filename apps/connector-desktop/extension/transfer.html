@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>SmartSell Worker：複製登入</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --ok: #1a7f37; --warn: #b35900; --bg: #fff; --accent: #0a66c2; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --ok: #3fb950; --warn: #f0883e; --bg: #1c1c1e; --accent: #4c9aff; } }
+  body { margin: 0 auto; padding: 32px 20px; max-width: 560px; font: 15px/1.6 -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; color: var(--fg); background: var(--bg); }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  p { margin: 10px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); }
+  code { font-size: 13px; }
+  .actions { display: flex; gap: 10px; margin-top: 18px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--muted); background: transparent; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label { display: block; margin-top: 12px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1 id="title">SmartSell Worker</h1>
+<p id="what"></p>
+<p id="domains" class="muted"></p>
+<p id="note" class="muted"></p>
+<label id="keep-row" hidden><input type="checkbox" id="keep"> 以後把登入複製到這個 Chrome 時不用再按（可以在擴充功能的小視窗撤回）<br><span class="muted">Don't ask again when copying a sign-in to this Chrome (you can take it back in the extension's popup)</span></label>
+<div class="actions"><button id="allow" class="primary" type="button"></button><button id="deny" type="button">不要 / No</button></div>
+<p id="result" role="status"></p>
+<script src="transfer.js"></script>
+</body>
+</html>

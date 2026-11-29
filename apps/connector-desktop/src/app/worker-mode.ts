@@ -15,6 +15,9 @@ import { EXTENSION_IDS, registerNativeHost, type Registration } from '../browser
 import { enrollChannel, registerEnrolledChannel, type EnrolledChannel } from '../runtime/enroll.ts';
 import { RuntimeEventBus, type ConnectionEvent, type LocalJobView } from '../runtime/events.ts';
 import { createWorkerRuntime, type WorkerRuntime, type WorkerRuntimeOptions } from '../runtime/worker.ts';
+import { normaliseProxyHost, validProxyPort, type ProxyScheme } from '../runtime/contracts.ts';
+import type { SecretStore } from '../proxy/secrets.ts';
+import type { TransferPrompt } from '../session-transfer/agent.ts';
 import type { AppSettings } from '../service-settings.ts';
 import { VaultLockedError, type Pairing, type Vault } from '../vault.ts';
 import { parseWorkbenchAddress, requestWorkbenchGrant } from '../worker-pairing.ts';
@@ -59,6 +62,10 @@ export interface WorkerShellDeps {
   registerHost?(options: { dataDir: string; socketPath: string }): Promise<Registration>;
   /** E50 phone remote control: scale and JPEG-encode a phone screenshot (the shell uses Electron's nativeImage). */
   encodePhone?(png: Buffer): Promise<{ mime: string; bytes: Buffer; width?: number }>;
+  /** E57: the local dialog that confirms a session transfer on this (source) machine. Without it transfers are declined. */
+  confirmTransfer?(prompt: TransferPrompt & { own_chrome: boolean }, signal: AbortSignal): Promise<boolean>;
+  /** E57: where the machine proxy's password is kept (safeStorage-encrypted file). */
+  proxySecrets?: SecretStore;
   onChange(): void;
   log(message: string, detail?: object): void;
   /** Test seams. */
@@ -105,6 +112,8 @@ export class WorkerShell {
     events.on('hub_unreachable', event => {
       deps.notifier.notify({ title: COPY.hubUnreachableTitle, body: COPY.hubUnreachable(this.machineName, event.jobs_due_2h), urgent: true, key: `hub_unreachable:${event.since}` });
     });
+    // E57: the proxy card follows the machine proxy's settings, status and test results.
+    events.on('proxy_changed', () => deps.onChange());
     events.on('vault_locked', () => {
       this.#phase = 'vault_locked';
       deps.notifier.notify({ title: COPY.vaultLockedTitle, body: COPY.vaultLocked(this.machineName, deps.platform), urgent: true, key: 'vault_locked' });
@@ -189,6 +198,10 @@ export class WorkerShell {
       clientVersion: this.#d.version, bundledClip: this.#d.bundledClip, events: this.events,
       posture: () => this.#d.posture.current(), remoteAccess: () => this.#d.posture.remote(), log: this.#d.log, browserMode,
       ...(this.#d.encodePhone && { encodePhone: this.#d.encodePhone }),
+      // E57: copying a sign-in is confirmed here, in a local dialog; the target shows the same safety code as a notification.
+      confirmTransfer: (prompt, signal) => this.#d.confirmTransfer?.({ ...prompt, own_chrome: browserMode === 'own_chrome' }, signal) ?? Promise.resolve(false),
+      notify: message => { this.#d.notifier.notify({ title: message.title, body: message.body, key: message.key }); },
+      ...(this.#d.proxySecrets && { proxySecrets: this.#d.proxySecrets }),
     });
     if (browserMode === 'own_chrome') {
       void this.#prepareOwnChrome();
@@ -440,6 +453,33 @@ export class WorkerShell {
     return true;
   }
 
+  /**
+   * E57: the owner sets this machine's proxy here. The password goes into this machine's vault and never to the hub; the
+   * other settings go to the hub (the machine page shows them) and come back on the next poll to be applied.
+   */
+  async setProxy(input: { enabled?: unknown; scheme?: unknown; host?: unknown; port?: unknown; username?: unknown; password?: unknown }) {
+    const runtime = this.#requireRuntime();
+    const enabled = input.enabled === true;
+    const scheme = (['http', 'https', 'socks5'] as const).find(item => item === input.scheme) ?? 'http';
+    const host = typeof input.host === 'string' && input.host.trim() ? normaliseProxyHost(input.host) : '';
+    if (host === null) throw new Error('代理主機要填主機名稱或 IP，例如 proxy.example.com 或 10.0.0.2（不含 http:// 與路徑）。');
+    const port = typeof input.port === 'number' ? input.port : Number.parseInt(String(input.port ?? ''), 10);
+    if (enabled && (!host || !validProxyPort(port))) throw new Error('開啟代理時要填主機與 1–65535 的連接埠。');
+    const username = typeof input.username === 'string' && input.username.trim() ? input.username.trim() : null;
+    const control = /[\u0000-\u001f\u007f]/;
+    if (username && (control.test(username) || Buffer.byteLength(username) > 255)) throw new Error('使用者名稱最多 255 個位元組，不能有換行。');
+    const password = input.password === undefined ? undefined : typeof input.password === 'string' && input.password !== '' ? input.password : null;
+    if (password && (control.test(password) || Buffer.byteLength(password) > 255)) throw new Error('密碼最多 255 個位元組，不能有換行。');
+    await runtime.proxy.setLocal({ enabled, scheme: scheme as ProxyScheme, host, port: validProxyPort(port) ? port : 0, username, ...(password !== undefined && { password: username ? password : null }) });
+  }
+
+  /** E57: 「測試連線」 from the Worker App (the same check the web asks for). */
+  async testProxy() {
+    const runtime = this.#requireRuntime();
+    if (!runtime.proxy.settings.enabled) throw new Error('這台機器沒有開啟代理。先儲存代理設定再測試。');
+    return await runtime.proxy.test(`local-${Date.now()}`);
+  }
+
   async stop() {
     clearTimeout(this.#vaultTimer);
     this.#enrollAbort?.abort();
@@ -497,6 +537,8 @@ export class WorkerShell {
       jobs, posture, remote_access: remote, posture_advice: postureAdvice(posture, remote),
       update: this.#updates?.snapshot() ?? null, enrollment: this.#enrollment, browser: this.#browserSnapshot(),
       remote: runtime?.remote?.settings ?? null,
+      proxy: runtime?.proxy ? { settings: runtime.proxy.settings, status: runtime.proxy.status, last_test: runtime.proxy.lastTest,
+        password_set: runtime.proxy.status?.password_set ?? false, mode: runtime.browserMode } : null,
       autostart: this.#d.autostart.enabled(), automation_notice_version: AUTOMATION_NOTICE_VERSION,
     };
   }

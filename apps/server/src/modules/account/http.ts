@@ -7,6 +7,7 @@ import { createAccountGateway, type AccountGatewayDependencies } from './gateway
 import { workerCatalogUploadBodyLimit } from '../commerce/worker-catalog.js';
 import { mountWorkerDeviceFiles, provideSignedWorkerDownloads, type WorkerDeviceFiles } from '../worker/device-http.ts';
 import { mountRemoteDeviceRoutes } from '../remote/device-http.js';
+import { mountMachineTaskRoutes } from '../machine-tasks/device-http.js';
 import { createThrottle } from '../../auth.ts';
 
 /**
@@ -100,6 +101,8 @@ export function mountAccountIngress(app: FastifyInstance, dependencies: AccountG
     mountWorkerDeviceFiles(ingress, gateway, options.files ?? {});
     // E50: remote control long poll and results (their own body limits: a result carries a screenshot).
     mountRemoteDeviceRoutes(ingress, gateway);
+    // E57: session transfer and machine proxy (machine-tasks long poll, transfer steps, proxy report).
+    mountMachineTaskRoutes(ingress, gateway);
     for (const [path, action] of deviceRoutes) {
       const limits = action === 'catalog.upload' ? { bodyLimit: workerCatalogUploadBodyLimit } : {};
       ingress.post<{ Params: Params }>(path, limits, async (request, reply) => {

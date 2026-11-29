@@ -143,6 +143,9 @@ export const HUMAN_ONLY: ReadonlySet<string> = new Set([
   'hub_channels_bind_machine', 'hub_channels_dry_run', 'hub_machines_update', 'hub_machines_resume', 'hub_machines_retire', 'hub_machines_remote_control',
   'hub_posts_confirm_result', 'hub_posts_mark_not_published', 'hub_posts_retry', 'hub_jobs_resume', 'hub_jobs_force_release',
   'hub_alerts_update_channels', 'hub_alerts_test',
+  // E57: a machine's proxy (network settings and a write-only password) and moving a platform sign-in between machines.
+  'hub_machines_proxy_get', 'hub_machines_proxy_update', 'hub_machines_proxy_test',
+  'hub_session_transfers_start', 'hub_session_transfers_list', 'hub_session_transfers_get', 'hub_session_transfers_cancel',
 ]);
 /** Endpoints that both release and stop: an Agent may send only the stop (design 4.3: Agent 可以「停」…不能「解除」). */
 export const AGENT_STOP_ONLY: Readonly<Record<string, (body: Data) => boolean>> = {
