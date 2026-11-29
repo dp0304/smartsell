@@ -195,6 +195,22 @@ test('the outbox drains before claim, and evidence is uploaded before the report
   } finally { await s.close(); }
 });
 
+test('E51: a dry run\'s after-discard screenshot, cited only by its diagnostics, is uploaded before dry_run_done', async () => {
+  const s = await setup();
+  try {
+    const claimed = heldJob(s.hub, s.store);
+    const before = s.store.addEvidence(claimed.job_id, 'before_submit', Buffer.from('jpeg before'));
+    const after = s.store.addEvidence(claimed.job_id, 'after_discard', Buffer.from('jpeg after'));
+    s.store.addEvidence(claimed.job_id, 'not_cited', Buffer.from('jpeg other'));
+    s.store.enqueue(claimed.job_id, 'dry_run_done', { event: 'dry_run_done', evidence_sha256: [before], trace: [],
+      diagnostics: { discard: { confirmed: true, marker_visible: false, media_attached: false, evidence_sha256: after } } }, new Date().toISOString());
+    await s.supervisor.tick();
+    assert.deepEqual(s.hub.evidence.get(claimed.job_id)?.map(item => item.sha256).sort(), [before, after].sort(), 'both cited shots, not the uncited one');
+    const actions = s.hub.actions();
+    assert.ok(actions.lastIndexOf('evidence.upload') < actions.indexOf('jobs.report'), `evidence first: ${actions.join(',')}`);
+  } finally { await s.close(); }
+});
+
 test('409 JOB_FENCE_LOST drops only that job\'s lease reports; facts are still delivered (renumbered on SEQ_GAP)', async () => {
   const s = await setup();
   try {

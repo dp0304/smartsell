@@ -5,6 +5,7 @@
 import { existsSync } from 'node:fs';
 import type { ClaimedJob, PublishPostPayload, TikTokDefaults } from '../runtime/contracts.ts';
 import { detectTikTok, observeUntilCleared, toBlocker } from './detect.ts';
+import { confirmDiscarded, noteCaption, readStepText } from './dry-run-checks.ts';
 import { findEvery, findStep, pathOf, patternOf, type Found } from './selectors.ts';
 import { checkAbort, enabled, normalize, parseJson, pollUntil, READBACK_CLICK_SKEW_MS, record, selectAllModifier, waitStep } from './steps.ts';
 import { DriverAbort, type DriverBlocker, type DriverContext, type LoginState, type PrepareResult, type PublishDriver, type PublishOptions, type PublishOutcome,
@@ -419,6 +420,7 @@ export class TikTokDriver implements PublishDriver {
       await this.#popups(ctx);
 
       const captionOk = await this.#caption(ctx, payload.caption.text);
+      if (opts.dryRun) noteCaption(ctx, payload.caption.text, await readStepText(ctx, 'tiktok', 'tt.caption'));
       // WA-5: privacy, comments, reuse, disclosure and the AI label are set and read back before anything is handed to the
       // owner, so a rejected caption never leaves TikTok's carried-over privacy on the page the owner is asked to post.
       const options = payload.options.tiktok ?? SAFE_DEFAULTS;
@@ -427,7 +429,7 @@ export class TikTokDriver implements PublishDriver {
       if (optionBlocker) return { kind: 'blocked', blocker: optionBlocker };
       if (!captionOk) {
         const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit');
-        if (opts.dryRun) { await this.#discard(ctx); return { kind: 'blocked', blocker }; }
+        if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'tiktok', { caption: payload.caption.text, mediaStep: 'tt.uploaded' }); return { kind: 'blocked', blocker }; }
         return await this.#ownerWait(ctx, opts, blocker, posts, hint);
       }
 
@@ -438,7 +440,7 @@ export class TikTokDriver implements PublishDriver {
       } }))[0];
       if (!button) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'tt.post_button', 'before_submit') };
       const before = await ctx.evidence('before_submit');
-      if (opts.dryRun) { await this.#discard(ctx); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
+      if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'tiktok', { caption: payload.caption.text, mediaStep: 'tt.uploaded' }); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
       if (opts.mode === 'assist') return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit'), posts, hint);
 
       if (!await ctx.page.clickable(button.node)) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'tt.post_button', 'before_submit') };

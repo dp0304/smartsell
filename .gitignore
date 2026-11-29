@@ -9,6 +9,8 @@ node_modules/
 .smartsell/
 .data/
 .local/
+# pnpm live-check reports (screenshots of real accounts; E51)
+live-check/
 .env
 .env.*
 !.env.example

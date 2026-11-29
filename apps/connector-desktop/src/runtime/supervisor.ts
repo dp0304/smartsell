@@ -41,8 +41,10 @@ function versionNewer(offered: string, current: string) {
 }
 
 function evidenceRefs(data: JobReportData): string[] {
-  const value = data as { evidence_sha256?: string[]; blocker?: { evidence_sha256?: string[] } };
-  return [...(value.evidence_sha256 ?? []), ...(value.blocker?.evidence_sha256 ?? [])];
+  const value = data as { evidence_sha256?: string[]; blocker?: { evidence_sha256?: string[] }; diagnostics?: { discard?: { evidence_sha256?: string | null } } };
+  // E51: a dry run's after-discard screenshot is cited by its diagnostics.
+  const discard = value.diagnostics?.discard?.evidence_sha256;
+  return [...(value.evidence_sha256 ?? []), ...(value.blocker?.evidence_sha256 ?? []), ...(discard ? [discard] : [])];
 }
 
 export interface SupervisorOptions {
