@@ -187,3 +187,5 @@
 /* WV-6: the zone a page's times are in, next to the section or page tools. */
 .hub-head-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .hub-zone { white-space: nowrap; }
+/* E56: the reply ledger's status line starts at the left. */
+.hub-reply-head { justify-content: start; align-items: center; }

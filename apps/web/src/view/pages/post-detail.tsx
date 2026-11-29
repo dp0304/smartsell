@@ -8,6 +8,7 @@ import { useView, useViewContext } from '../data/use-view';
 import { Loaded, RouterLink, useText } from '../parts';
 import { approvalText, blockerText, eventTextEn, hub, missedReasonText } from '../hub-copy';
 import { ChannelName, ModeBadge, OnlineBadge, PauseNote, PostActions, PostStatusBadge, isoLocal, localLabel, todayIn, tr } from '../hub-parts';
+import { PostCommentsSection } from './PostComments';
 
 /** A short-lived signed link for a workspace file (GET /files/:id/download?inline=true), for previews and screenshots. */
 function useSignedUrl(path: string | null) {
@@ -95,6 +96,8 @@ export function PostDetailBody({ detail, compact = false }: { detail: PostDetail
     </section>}
     {/* WV-8: the actions' own state (panel, 改到… time, notices) belongs to one post; another post starts fresh. */}
     <section className="hub-block" aria-label={l(hub.post.actions)}><h3>{l(hub.post.actions)}</h3><PostActions key={post.post_id} detail={detail} compact={compact} /></section>
+    {/* E56: comments of a published post and the replies to them (the full post page only, not the calendar drawer). */}
+    {!compact && post.status === 'published' && <PostCommentsSection postId={post.post_id} />}
     {task && <section className="hub-block" aria-label={l(hub.post.timeline)}><h3>{l(hub.post.timeline)}</h3>
       {!compact && <p className="muted hub-small">{l(hub.post.attempts)} {task.attempts}{task.go_source && <> · {l(hub.post.goSource)} {l(task.go_source === 'offline' ? hub.post.goOffline : hub.post.goHub)}</>}</p>}
       {task.timeline.length ? <ol className="hub-timeline">{(compact ? task.timeline.slice(-6) : task.timeline).map((row, index) => <li key={`${row.at}-${index}`} className={`actor-${row.actor}`}>

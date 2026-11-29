@@ -210,6 +210,15 @@ const who = (p: Params) => p.machine && p.channel ? `${s(p.channel)} on ${s(p.ma
 const dry = (p: Params) => p.dry_run === true ? ' (dry run)' : '';
 
 const ALERT_EN: Record<string, (p: Params) => { title: string; body: string }> = {
+  // E56: comment replies.
+  comment_reply_approval: p => ({ title: `${s(p.channel, 'A channel')}: a comment reply waits for your approval.`,
+    body: `Your AI assistant wants to reply to @${s(p.author, 'a commenter')}. Approve or reject it on the post page${p.deadline ? ` by ${s(p.deadline)}` : ''}; after that it is not sent.` }),
+  comment_reply_unknown: p => ({ title: `${s(p.channel, 'A channel')}: a comment reply's result is unknown.`,
+    body: 'Reply was clicked but the result could not be read back. SmartSell never sends it again by itself: check the platform, then confirm on the post page whether it went out.' }),
+  comments_reply_stopped: p => ({ title: `${s(p.channel, 'A channel')}: replying to comments stopped.`,
+    body: `The platform showed a screen SmartSell does not work around (${s(p.reason, 'a check')}). The run stopped and replying is paused; once you have handled it, press Resume replies on the channel page.` }),
+  comments_read_blocked: p => ({ title: `${s(p.channel, 'A channel')}: reading comments was stopped.`,
+    body: `The platform showed a screen SmartSell does not work around (${s(p.reason, 'a check')}). The read stopped; ask again once you have handled it.` }),
   worker_blocker: p => ({ title: `${who(p)}: ${short(p.blocker_code).toLowerCase()}${dry(p)}.`, body: blockerSentenceEn(p) ?? `${who(p)} needs you; it stopped.` }),
   failed: p => ({ title: `${who(p)}: ${short(p.blocker_code).toLowerCase()}; this post did not go out${dry(p)}.`,
     body: blockerSentenceEn(p) ?? `${who(p)}: this post did not go out.` }),
