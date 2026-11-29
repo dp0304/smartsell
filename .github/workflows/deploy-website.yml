@@ -1,0 +1,56 @@
+name: Website
+
+# Publishes website/ (with the manual's screenshots from docs/images) to GitHub Pages. Pages must be turned on once by
+# the owner: Settings → Pages → Build and deployment → Source: GitHub Actions (CONTRIBUTING.md). Until then the
+# deploy job fails with a "Pages not enabled" error and nothing else is affected.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/images/**'
+      - 'scripts/website.mjs'
+      - 'scripts/website.test.mjs'
+      - '.github/workflows/deploy-website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.21.0'
+      # Links, anchors and images must resolve before anything is published.
+      - run: node --test scripts/website.test.mjs
+      - run: node scripts/website.mjs --out _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,7 @@
 // Remote control settings per machine (design E50). A person turns it on for one machine and lists the sites (browser)
 // and apps (phone) the owner's Agent may operate there; an Agent can never change this (requireHuman), and the Worker
-// enforces the same lists.
+// enforces the same lists. `phone.adb_keyboard` (E58) lets the Worker switch the phone's keyboard to ADBKeyboard for a
+// moment to type non-ASCII text; off unless the person turns it on.
 import { ADMIN, Problem, REMOTE_CONTROL_OFF, type Context, type Data, type Operation, type RemoteControlSettings, type Row } from '@smartsell/contracts';
 import { requireHuman } from '../../agent-actor.js';
 import { audit } from '../account/input.js';
@@ -17,7 +18,7 @@ export function remoteSettings(device: Row): RemoteControlSettings {
   const list = (items: unknown) => Array.isArray(items) ? items.filter((item): item is string => typeof item === 'string') : [];
   return {
     browser: { enabled: value.browser?.enabled === true, sites: list(value.browser?.sites) },
-    phone: { enabled: value.phone?.enabled === true, apps: list(value.phone?.apps) },
+    phone: { enabled: value.phone?.enabled === true, apps: list(value.phone?.apps), adb_keyboard: value.phone?.adb_keyboard === true },
     updated_at: typeof value.updated_at === 'string' ? value.updated_at : null,
   };
 }
@@ -41,7 +42,7 @@ function parse(body: Data): Omit<RemoteControlSettings, 'updated_at'> {
     return value as Data;
   };
   const browser = object(body.browser, 'browser', ['enabled', 'sites']);
-  const phone = object(body.phone, 'phone', ['enabled', 'apps']);
+  const phone = object(body.phone, 'phone', ['enabled', 'apps', 'adb_keyboard']);
   const bool = (value: unknown, path: string) => { if (value !== undefined && typeof value !== 'boolean') throw invalid(path, '需為 true 或 false'); return value === true; };
   const array = (value: unknown, path: string) => {
     if (value === undefined) return [] as unknown[];
@@ -53,7 +54,8 @@ function parse(body: Data): Omit<RemoteControlSettings, 'updated_at'> {
     if (typeof item !== 'string' || !PACKAGE.test(item.trim()) || item.length > 200) throw invalid(`phone.apps.${index}`, '需為 Android 套件名稱，例如 com.xingin.xhs');
     return item.trim();
   }))];
-  return { browser: { enabled: bool(browser.enabled, 'browser.enabled'), sites }, phone: { enabled: bool(phone.enabled, 'phone.enabled'), apps } };
+  return { browser: { enabled: bool(browser.enabled, 'browser.enabled'), sites },
+    phone: { enabled: bool(phone.enabled, 'phone.enabled'), apps, adb_keyboard: bool(phone.adb_keyboard, 'phone.adb_keyboard') } };
 }
 
 function update(ctx: Context, id: string, body: Data) {
@@ -76,7 +78,8 @@ export const remoteOperations: Operation[] = [{
   summary: 'Turn remote control of this machine\'s Chrome or phone on or off and list the allowed sites and apps (person only)',
   contract: { bodyRequired: true, body: { type: 'object', additionalProperties: false, properties: {
     browser: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, sites: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 300 } } } },
-    phone: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, apps: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 200 } } } },
+    phone: { type: 'object', additionalProperties: false, properties: { enabled: { type: 'boolean' }, apps: { type: 'array', maxItems: 50, items: { type: 'string', maxLength: 200 } },
+      adb_keyboard: { type: 'boolean' } } },
   } } },
   run(ctx, input) { return update(ctx, input.params.id!, input.body); },
 }];

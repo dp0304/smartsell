@@ -170,3 +170,25 @@ test('E50: the owner turns remote control on from the machine page; the sites ar
   expect(detail.remote_control.browser).toEqual({ enabled: true, sites: ['seller.shopee.tw', 'shop.myshopify.com'] });
   expect(detail.remote_control.phone.enabled).toBe(false);
 });
+
+test('E58: switching the phone to ADBKeyboard for Chinese is a separate opt-in, off by default, with a link to the app', async ({ page, dev }) => {
+  const ws = await ownerWorkspace(page, dev);
+  const machine = await pairMachine(dev, ws, 'Mac-B');
+  await page.goto(`${ws.app}/machines/${machine.id}`);
+  const section = page.getByRole('form', { name: /遙控|Remote control/ });
+  const keyboard = section.getByLabel(/允許暫時切換到 ADBKeyboard 輸入中文|Allow switching to ADBKeyboard/);
+  await expect(keyboard).toHaveCount(0);
+  await section.getByLabel(/允許操作插在這台機器的 Android 手機|Allow the Android phone/).check();
+  await section.getByLabel(/允許的 App|Allowed apps/).fill('com.xingin.xhs');
+  await expect(keyboard).not.toBeChecked();
+  await expect(section.getByRole('link', { name: 'github.com/senzhk/ADBKeyBoard' })).toHaveAttribute('href', 'https://github.com/senzhk/ADBKeyBoard');
+  await section.getByRole('button', { name: /儲存|Save/ }).click();
+  await expect(section.getByRole('status')).toBeVisible();
+  expect((await ws.rest('GET', `/views/machines/${machine.id}`)).remote_control.phone).toEqual({ enabled: true, apps: ['com.xingin.xhs'], adb_keyboard: false });
+  await keyboard.check();
+  await section.getByRole('button', { name: /儲存|Save/ }).click();
+  await expect(section.getByRole('status')).toBeVisible();
+  expect((await ws.rest('GET', `/views/machines/${machine.id}`)).remote_control.phone.adb_keyboard).toBe(true);
+  await page.reload();
+  await expect(section.getByLabel(/允許暫時切換到 ADBKeyboard 輸入中文|Allow switching to ADBKeyboard/)).toBeChecked();
+});

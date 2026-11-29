@@ -32,6 +32,8 @@ Worker 有兩種方式，在 App 的「用哪個 Chrome 發文」切換：
 
 主人在網頁的機器頁開啟遙控、列出允許的網站或 App 後，AI 助手可以用 `browser_open`／`browser_act` 在這台電腦的「SmartSell」視窗操作那些網站（需要「你自己的 Chrome」），或用 `phone_act` 操作插在這台電腦的 Android 手機（需要 adb 與 USB 偵錯）。Worker 會照同一份清單擋下範圍外的網站與 App，遇到登入、驗證碼、付款或受保護的畫面就交還主人。adb 會在 PATH、`SMARTSELL_ADB`、Android SDK（`ANDROID_HOME`）、Homebrew 與 winget 的位置尋找；從 Finder 或開始功能表打開的 App 拿不到終端機的 PATH，所以不必另外設定。
 
+手機上輸入中文（設計 E58）：adb 的 `input text` 只能打 ASCII。主人在手機裝了第三方輸入法 [ADBKeyboard](https://github.com/senzhk/ADBKeyBoard)（GPL-2.0，SmartSell 不附帶），並在機器頁勾選「允許暫時切換到 ADBKeyboard 輸入中文」後，`phone_act` 的 `type` 遇到非 ASCII 文字會：讀下目前的輸入法（`settings get secure default_input_method`）→ `ime enable`／`ime set com.android.adbkeyboard/.AdbIME` 並確認已切換 → 點那個欄位 → 以 `am broadcast -a ADB_INPUT_B64 -p com.android.adbkeyboard --es msg <base64>` 分段送出（每段最多 600 個 base64 字元，不切斷字元）→ 不論成功與否都切回原本的輸入法，原本沒啟用的就再停用 → 從下一個快照讀回欄位（`typed.matches`）。沒勾選回 `TEXT_NOT_SUPPORTED`，沒安裝回 `ADB_KEYBOARD_MISSING`（說明怎麼安裝，英數照常可用），切換失敗回 `ADB_KEYBOARD_FAILED`；切不回原本的鍵盤時，快照帶 `warning` 請 Agent 告訴主人。
+
 ## 開發與測試
 
 使用 Node 24，在根目錄裝好依賴後：

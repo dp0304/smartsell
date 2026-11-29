@@ -6,6 +6,8 @@
 
 **給誰用：**一個人或小團隊經營的跨境賣家與創作者，有好幾個社群帳號、分散在好幾台電腦上，想用一句話交代「把這支影片明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok」，而不是一個一個後台手動上傳。
 
+**關鍵字：**自媒體、多帳號、多平台發文、排程發文、AI 助手、MCP、X（Twitter）、TikTok、Codex、Claude Code、WorkBuddy
+
 ![今日頁：今天要你處理什麼](docs/images/web-today.png)
 
 ## 能做什麼
@@ -63,6 +65,7 @@
 | [SmartSell Worker](apps/connector-desktop/README.md) | 使用者、開發者 | Worker App、你自己的 Chrome 與擴充功能 |
 | [主人實機驗收檢查表](docs/restructure/phase1-owner-checklist.md) | 上線前驗收 | 在真實機器與帳號上逐項確認 |
 | [Agent 工作指南](docs/agent-guide.md) | AI 助手 | 工具怎麼用、什麼要先問主人 |
+| [教學影片腳本](docs/video-script.md) | 錄影片的人 | 約 5 分鐘：每個場景的畫面與旁白，網頁畫面自動錄製 |
 | [第 1 階段設計](docs/restructure/phase1-design.md) | 開發者 | 流程、資料模型、MCP 工具、驗收（附錄 E 的決定優先） |
 | [核心技術方案](docs/restructure/core-automation-proposal.md) | 開發者 | 主人自己的 Chrome、遠端遙控、手機 |
 | [舊版部署與工作台](docs/legacy.md) | 既有使用者 | 第 2 階段之前保留的舊功能 |

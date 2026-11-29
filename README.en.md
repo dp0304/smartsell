@@ -6,6 +6,8 @@ SmartSell lets the AI assistant on your own computer (Codex, Claude Code or Work
 
 **Who it is for:** solo sellers and creators (and small teams) with several social accounts spread over several computers, who want to say "post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C" instead of uploading by hand in each dashboard.
 
+**Keywords:** social media for creators, multiple accounts, cross-posting, scheduled posts, AI assistant, MCP, X (Twitter), TikTok, Codex, Claude Code, WorkBuddy
+
 ![Today: what needs you](docs/images/web-today-en.png)
 
 ## What it does
@@ -56,6 +58,7 @@ The step-by-step manual with screenshots is [docs/user-guide.md](docs/user-guide
 - [SmartSell Worker](apps/connector-desktop/README.md): the Worker App, your own Chrome and the extension
 - [Owner's acceptance checklist](docs/restructure/phase1-owner-checklist.md): step-by-step checks on real machines and accounts
 - [Agent guide](docs/agent-guide.md): rules for the AI assistant
+- [Tutorial video script](docs/video-script.md): a five-minute walkthrough, scene by scene, with the web scenes recorded automatically
 
 ## Develop
 

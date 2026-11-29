@@ -6,7 +6,10 @@
 // Boundaries:
 // - only apps the owner allowed for this phone (package names; the launcher and SmartSell's own checks excepted);
 // - a protected screen (FLAG_SECURE: payment, some sign-in pages) screenshots black: stop and hand it to the owner;
-// - every step answers with a fresh snapshot; element refs are valid until the next snapshot.
+// - every step answers with a fresh snapshot; element refs are valid until the next snapshot;
+// - `input text` types ASCII only. Other text (Chinese, emoji) goes through ADBKeyboard (design E58) when the owner
+//   installed it on the phone and allowed it for this machine: the phone's keyboard is switched to it for that one step
+//   and always switched back.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -58,7 +61,8 @@ export function systemAdb(executable?: string): Adb {
 }
 
 export class PhoneError extends Error {
-  constructor(readonly code: 'ADB_FAILED' | 'NO_DEVICE' | 'UNAUTHORIZED' | 'APP_NOT_ALLOWED' | 'STALE_REF' | 'INVALID_ACTION' | 'PROTECTED_SCREEN' | 'TEXT_NOT_SUPPORTED', message: string) {
+  constructor(readonly code: 'ADB_FAILED' | 'NO_DEVICE' | 'UNAUTHORIZED' | 'APP_NOT_ALLOWED' | 'STALE_REF' | 'INVALID_ACTION' | 'PROTECTED_SCREEN' | 'TEXT_NOT_SUPPORTED'
+    | 'ADB_KEYBOARD_MISSING' | 'ADB_KEYBOARD_FAILED', message: string) {
     super(message); this.name = 'PhoneError';
   }
 }
@@ -81,9 +85,16 @@ const attr = (tag: string, name: string) => {
   return match ? match[1].replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&') : '';
 };
 
-/** uiautomator's XML dump → the elements an Agent can act on (clickable, editable or labelled), in document order. */
-export function parseUiDump(xml: string, limit = 200): { elements: Omit<PhoneElement, 'ref'>[]; packageName: string | null } {
+/** A text field on the screen with its whole text, kept to read typed text back (not sent to the Agent). */
+export interface PhoneField { box: [number, number, number, number]; text: string; focused: boolean; password: boolean }
+
+/**
+ * uiautomator's XML dump → the elements an Agent can act on (clickable, editable or labelled), in document order, and
+ * the editable fields with their untruncated text for reading typed text back.
+ */
+export function parseUiDump(xml: string, limit = 200): { elements: Omit<PhoneElement, 'ref'>[]; packageName: string | null; fields: PhoneField[] } {
   const elements: Omit<PhoneElement, 'ref'>[] = [];
+  const fields: PhoneField[] = [];
   let packageName: string | null = null;
   for (const match of xml.matchAll(/<node\b[^>]*?>/g)) {
     const tag = match[0];
@@ -97,11 +108,12 @@ export function parseUiDump(xml: string, limit = 200): { elements: Omit<PhoneEle
     const editable = /EditText/.test(className) || attr(tag, 'focusable') === 'true' && /edit|search/i.test(attr(tag, 'resource-id'));
     if (!clickable && !editable && !text && !description) continue;
     if (attr(tag, 'enabled') === 'false') continue;
-    elements.push({ text: text.slice(0, 120), description: description.slice(0, 120), resource_id: attr(tag, 'resource-id'), class: className, clickable, editable,
-      box: [x1, y1, x2 - x1, y2 - y1] });
-    if (elements.length >= limit) break;
+    const box: [number, number, number, number] = [x1, y1, x2 - x1, y2 - y1];
+    if (editable && fields.length < 50) fields.push({ box, text: text.slice(0, 5000), focused: attr(tag, 'focused') === 'true', password: attr(tag, 'password') === 'true' });
+    if (elements.length >= limit) continue;
+    elements.push({ text: text.slice(0, 120), description: description.slice(0, 120), resource_id: attr(tag, 'resource-id'), class: className, clickable, editable, box });
   }
-  return { elements, packageName };
+  return { elements, packageName, fields };
 }
 
 /** PNG width/height from the IHDR chunk. */
@@ -160,10 +172,69 @@ export function looksProtected(png: Buffer) {
 }
 
 const ascii = /^[\x20-\x7e]*$/;
+/** Whether adb's own `input text` can type this (printable ASCII); anything else needs ADBKeyboard. */
+export const typableWithInputText = (text: string) => ascii.test(text);
+
+/** Non-ASCII text while the owner has not allowed ADBKeyboard for this machine (E58). */
+export const NON_ASCII_OFF = 'adb can only type ASCII; this text has other characters (Chinese, emoji or line breaks). '
+  + 'The owner has not allowed SmartSell to switch this phone\'s keyboard to ADBKeyboard (machine page > remote control in the web app). '
+  + 'Ask the owner to allow it there, or to type this text on the phone. ASCII text still works.';
+
 /** `input text` escaping: spaces become %s and shell metacharacters are backslash-escaped. */
 export function inputTextArgument(text: string) {
-  if (!ascii.test(text)) throw new PhoneError('TEXT_NOT_SUPPORTED', 'Only ASCII text can be typed over adb; ask the owner to type Chinese text, or paste it from the phone\'s clipboard.');
+  if (!typableWithInputText(text)) throw new PhoneError('TEXT_NOT_SUPPORTED', NON_ASCII_OFF);
   return text.replace(/([\\"'`$&|;<>()*?#~!{}[\]])/g, '\\$1').replaceAll(' ', '%s');
+}
+
+/**
+ * ADBKeyboard (https://github.com/senzhk/ADBKeyBoard, GPL-2.0, a third-party app): an Android input method that commits
+ * the text it receives in a broadcast. The owner installs it on the phone; SmartSell never bundles or installs it and
+ * only talks to it over adb: `ime` to switch to it and back, and `am broadcast -a ADB_INPUT_B64 --es msg <base64 UTF-8>`
+ * (the action and extra in its README and AdbIME.java), addressed to its package so no other app receives the text.
+ */
+export const ADB_KEYBOARD = {
+  ime: 'com.android.adbkeyboard/.AdbIME',
+  package: 'com.android.adbkeyboard',
+  base64Action: 'ADB_INPUT_B64',
+  project: 'https://github.com/senzhk/ADBKeyBoard',
+} as const;
+
+/** The owner allowed ADBKeyboard but it is not on the phone (E58): what to install, and that ASCII still works. */
+export const ADB_KEYBOARD_MISSING = `ADBKeyboard is not installed on this phone, so this text (Chinese, emoji or line breaks) cannot be typed. `
+  + `Ask the owner to install its APK from ${ADB_KEYBOARD.project}/releases (adb install <apk>, a third-party GPL-2.0 app). `
+  + 'SmartSell enables it through adb by itself; the owner can also enable it in the phone\'s keyboard settings. ASCII text still works.';
+
+/**
+ * UTF-8 text → base64 chunks of at most `maxBase64` characters. ADBKeyboard decodes every broadcast on its own, so a
+ * chunk never splits a character (code point); keeping each command short also keeps it under old adb's 4 KB limit.
+ */
+export function base64Chunks(text: string, maxBase64 = 600): string[] {
+  const maxBytes = Math.max(4, Math.floor(maxBase64 / 4) * 3);
+  const chunks: string[] = [];
+  let current: Buffer[] = [], size = 0;
+  for (const character of text) {
+    const bytes = Buffer.from(character, 'utf8');
+    if (size + bytes.length > maxBytes && size) { chunks.push(Buffer.concat(current).toString('base64')); current = []; size = 0; }
+    current.push(bytes); size += bytes.length;
+  }
+  if (size) chunks.push(Buffer.concat(current).toString('base64'));
+  return chunks;
+}
+
+/** `ime list -s` output → input method ids, one per line. */
+export const imeIds = (output: string) => output.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+/** `settings get secure default_input_method` → the current input method, or null when the phone has none set. */
+export const currentIme = (output: string) => { const value = output.trim(); return value && value !== 'null' ? value : null; };
+
+/** What happened to a `type` step, read back from the next snapshot. */
+export interface TypedText {
+  method: 'input_text' | 'adb_keyboard';
+  /** The field's text after typing (null when no field could be found or it is a password field). */
+  field_text: string | null;
+  /** Whether the field now contains the typed text; null when it could not be read back. */
+  matches: boolean | null;
+  /** adb_keyboard only: whether the owner's own keyboard is back. false: tell the owner to pick it again in the phone's settings. */
+  keyboard_restored?: boolean;
 }
 
 export const KEYS: Record<string, string> = {
@@ -184,6 +255,10 @@ export interface PhoneSnapshot {
   elements: PhoneElement[];
   /** `scale`: image pixels per screen pixel; tap x,y are screen pixels (image x / scale). */
   screenshot: { mime: string; base64: string; scale: number }; taken_at: string;
+  /** After a `type` step: how it was typed and whether the field reads back the text. */
+  typed?: TypedText;
+  /** Something the Agent must tell the owner (for example, the phone's keyboard could not be switched back). */
+  warning?: string;
 }
 
 export interface AndroidPhoneOptions {
@@ -191,6 +266,8 @@ export interface AndroidPhoneOptions {
   serial: string;
   /** Apps (package names) the owner allowed on this phone. */
   apps(): readonly string[];
+  /** Whether the owner allowed switching this phone's keyboard to ADBKeyboard for non-ASCII text (E58; off by default). */
+  adbKeyboard?(): boolean;
   /** Turns the PNG into what the Agent gets (the App scales it and encodes JPEG with Electron's nativeImage). */
   encode?(png: Buffer): Promise<{ mime: string; bytes: Buffer; width?: number }>;
   sleep(ms: number): Promise<void>;
@@ -202,6 +279,7 @@ const ALWAYS_ALLOWED = [/launcher/i, /^com\.android\.systemui$/, /^com\.google\.
 
 export class AndroidPhone {
   #refs = new Map<string, [number, number]>();
+  #fields: PhoneField[] = [];
   constructor(private readonly options: AndroidPhoneOptions) {}
 
   #adb(args: string[], timeoutMs?: number) { return this.options.adb.run(args, { serial: this.options.serial, timeoutMs }); }
@@ -231,7 +309,8 @@ export class AndroidPhone {
       throw new PhoneError('PROTECTED_SCREEN', 'The phone shows a protected screen (payment, sign-in or a secure app). Ask the owner to handle it on the phone.');
     }
     const xml = (await this.#adb(['exec-out', 'uiautomator', 'dump', '/dev/tty'], 30_000)).toString('utf8');
-    const { elements, packageName } = parseUiDump(xml.slice(xml.indexOf('<?xml')));
+    const { elements, packageName, fields } = parseUiDump(xml.slice(xml.indexOf('<?xml')));
+    this.#fields = fields;
     if (!this.appAllowed(packageName)) {
       this.#refs.clear();
       await this.#adb(['shell', 'input', 'keyevent', KEYS.home]).catch(() => {});
@@ -259,8 +338,73 @@ export class AndroidPhone {
     return [Math.round(action.x!), Math.round(action.y!)];
   }
 
+  async #shell(...args: string[]) { return (await this.#adb(['shell', ...args])).toString('utf8'); }
+  async #currentIme() { return currentIme(await this.#shell('settings', 'get', 'secure', 'default_input_method')); }
+
+  /**
+   * Non-ASCII text through ADBKeyboard (E58): remember the phone's keyboard, enable and select ADBKeyboard, tap the field,
+   * send the text in base64 chunks, and switch back to the owner's keyboard whatever happened. Returns a warning for the
+   * owner when the keyboard could not be switched back; throws when the text could not be typed.
+   */
+  async #typeWithAdbKeyboard(text: string, at: [number, number] | undefined): Promise<string | null> {
+    const { ime } = ADB_KEYBOARD;
+    if (!imeIds(await this.#shell('ime', 'list', '-a', '-s')).includes(ime)) throw new PhoneError('ADB_KEYBOARD_MISSING', ADB_KEYBOARD_MISSING);
+    const wasEnabled = imeIds(await this.#shell('ime', 'list', '-s')).includes(ime);
+    const previous = await this.#currentIme();
+    const switching = previous !== ime;
+    const chunks = base64Chunks(text);
+    let sent = 0, failure: PhoneError | undefined;
+    try {
+      if (switching) {
+        try {
+          if (!wasEnabled) await this.#shell('ime', 'enable', ime);
+          await this.#shell('ime', 'set', ime);
+          const now = await this.#currentIme();
+          if (now !== ime) throw new Error(`the keyboard is still ${now ?? 'unset'}`);
+        } catch (error) {
+          throw new PhoneError('ADB_KEYBOARD_FAILED', `The phone did not switch its keyboard to ADBKeyboard (${errorText(error)}). Nothing was typed. `
+            + 'Some phones (Xiaomi, OPPO, vivo) also need "USB debugging (Security settings)" or similar on in developer options; the owner can also enable ADBKeyboard in the phone\'s keyboard settings. Then try again.');
+        }
+        await this.options.sleep(400);   // ADBKeyboard's service starts and registers its receiver
+      }
+      if (at) { await this.#shell('input', 'tap', String(at[0]), String(at[1])); await this.options.sleep(300); }
+      for (const chunk of chunks) {
+        await this.#shell('am', 'broadcast', '-a', ADB_KEYBOARD.base64Action, '-p', ADB_KEYBOARD.package, '--es', 'msg', chunk);
+        sent++;
+      }
+    } catch (error) {
+      failure = error instanceof PhoneError && error.code !== 'ADB_FAILED' ? error
+        : new PhoneError('ADB_KEYBOARD_FAILED', `Typing with ADBKeyboard stopped after ${sent} of ${chunks.length} parts (${errorText(error)}). `
+          + 'The field may hold part of the text: take a snapshot and check it before typing again.');
+    }
+    const warning = switching ? await this.#restoreKeyboard(previous, wasEnabled) : null;
+    if (failure) throw warning ? new PhoneError(failure.code, `${failure.message} ${warning}`.slice(0, 500)) : failure;
+    return warning;
+  }
+
+  /** Back to the keyboard the phone had before; ADBKeyboard is disabled again when SmartSell enabled it. */
+  async #restoreKeyboard(previous: string | null, wasEnabled: boolean): Promise<string | null> {
+    const { ime } = ADB_KEYBOARD;
+    await this.options.sleep(200);   // let the last commit land before the input method changes
+    if (previous) await this.#shell('ime', 'set', previous).catch(() => {});
+    if (!wasEnabled) await this.#shell('ime', 'disable', ime).catch(() => {});
+    const now = await this.#currentIme().catch(() => undefined);
+    if (now !== undefined && (previous ? now === previous : now !== ime)) return null;
+    return `The phone's keyboard could not be switched back${previous ? ` to ${previous}` : ''} after typing with ADBKeyboard`
+      + `${now === ime ? ' (ADBKeyboard shows no keys)' : ''}. Tell the owner to choose their keyboard again in the phone's keyboard settings.`;
+  }
+
+  /** The field a `type` step went into (the tapped one, else the focused one), read from the latest snapshot. */
+  #readBack(text: string, at: [number, number] | undefined): Pick<TypedText, 'field_text' | 'matches'> {
+    const contains = (field: PhoneField) => !!at && at[0] >= field.box[0] && at[0] <= field.box[0] + field.box[2] && at[1] >= field.box[1] && at[1] <= field.box[1] + field.box[3];
+    const field = this.#fields.find(contains) ?? this.#fields.find(item => item.focused);
+    if (!field || field.password) return { field_text: null, matches: null };
+    return { field_text: field.text.slice(0, 2000), matches: field.text.includes(text) };
+  }
+
   async act(action: PhoneAction): Promise<PhoneSnapshot> {
     await this.#ready();
+    let typed: Pick<TypedText, 'method' | 'keyboard_restored'> | undefined, at: [number, number] | undefined, warning: string | null = null;
     switch (action.kind) {
       case 'tap': { const [x, y] = this.#point(action); await this.#adb(['shell', 'input', 'tap', String(x), String(y)]); break; }
       case 'long_press': {
@@ -276,9 +420,18 @@ export class AndroidPhone {
         break;
       }
       case 'type': {
-        const text = inputTextArgument(action.text);
-        if (action.ref) { const [x, y] = this.#point(action); await this.#adb(['shell', 'input', 'tap', String(x), String(y)]); }
-        await this.#adb(['shell', 'input', 'text', text]);
+        if (typeof action.text !== 'string') throw new PhoneError('INVALID_ACTION', 'type needs text.');
+        at = action.ref ? this.#point(action) : undefined;
+        if (typableWithInputText(action.text)) {
+          const text = inputTextArgument(action.text);
+          if (at) await this.#adb(['shell', 'input', 'tap', String(at[0]), String(at[1])]);
+          await this.#adb(['shell', 'input', 'text', text]);
+          typed = { method: 'input_text' };
+        } else {
+          if (this.options.adbKeyboard?.() !== true) throw new PhoneError('TEXT_NOT_SUPPORTED', NON_ASCII_OFF);
+          warning = await this.#typeWithAdbKeyboard(action.text, at);
+          typed = { method: 'adb_keyboard', keyboard_restored: !warning };
+        }
         break;
       }
       case 'key': {
@@ -297,6 +450,15 @@ export class AndroidPhone {
       default: throw new PhoneError('INVALID_ACTION', 'Unknown action.');
     }
     await this.options.sleep(action.kind === 'wait' ? Math.max(0, Math.min(10_000, action.ms)) : action.kind === 'launch' ? 2000 : 800);
-    return this.snapshot();
+    let snapshot: PhoneSnapshot;
+    try { snapshot = await this.snapshot(); } catch (error) {
+      // The owner still has to hear that the keyboard is not back, whatever the screen shows now.
+      if (warning && error instanceof PhoneError) throw new PhoneError(error.code, `${error.message} ${warning}`.slice(0, 500));
+      throw error;
+    }
+    if (action.kind !== 'type' || !typed) return snapshot;
+    return { ...snapshot, typed: { ...typed, ...this.#readBack(action.text, at) }, ...(warning && { warning }) };
   }
 }
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').slice(0, 120);
