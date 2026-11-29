@@ -36,7 +36,8 @@ test('READBACK_SCHEDULE_SEC and RESULT_PENDING_GUARD_SEC: the guard is the whole
 
 test('FACT_EVENTS: exactly the reports that say something happened or may have happened on the platform (§5.4.3); everything else is a lease report', () => {
   const events = unionMembers('JobReportEvent');
-  assert.deepEqual([...FACT_EVENTS].sort(), ['dry_run_done', 'outcome_unknown', 'result', 'started', 'submitted', 'submitting']);
+  // E54: `draft_saved` says a platform draft now exists, so it is a fact like a result (never redone on a retry).
+  assert.deepEqual([...FACT_EVENTS].sort(), ['draft_saved', 'dry_run_done', 'outcome_unknown', 'result', 'started', 'submitted', 'submitting']);
   assert.ok(FACT_EVENTS.every(event => events.includes(event)), 'facts are report events');
   const lease = events.filter(event => !FACT_EVENTS.includes(event as never));
   // E55: `metrics` (read_metrics) only reads a page, so it is a lease report.
@@ -54,7 +55,8 @@ test('AUTO_RESUME_BLOCKERS and OWNER_RESUME_BLOCKERS are disjoint and cover ever
   const auto = new Set(AUTO_RESUME_BLOCKERS), owner = new Set(OWNER_RESUME_BLOCKERS);
   assert.deepEqual([...auto].filter(code => owner.has(code)), [], 'disjoint');
   assert.deepEqual([...auto].sort(), ['captcha', 'chrome_unavailable', 'identity_mismatch', 'login_expired', 'media_unavailable', 'owner_click_required', 'profile_in_use', 'two_factor']);
-  assert.deepEqual([...owner].sort(), ['caption_rejected', 'confirm_dialog', 'driver_outdated', 'platform_error', 'risk_prompt']);
+  // E54: `cover_failed` stops before Post; the owner resumes with or without the cover.
+  assert.deepEqual([...owner].sort(), ['caption_rejected', 'confirm_dialog', 'cover_failed', 'driver_outdated', 'platform_error', 'risk_prompt']);
   // Not resumable by design: a failed media hash or rejected upload fails the job, a paused machine is a hold, the
   // emergency stop is resumed in the App, and a result conflict is settled by the owner as outcome_unknown.
   const notResumable = ['machine_paused', 'media_hash_mismatch', 'owner_stopped', 'result_conflict', 'upload_rejected'];
@@ -65,7 +67,8 @@ test('AUTO_RESUME_BLOCKERS and OWNER_RESUME_BLOCKERS are disjoint and cover ever
 
 test('job statuses: outcome_unknown and unreported are deliberately not terminal; possiblySent agrees (§5.3, §5.11)', () => {
   const statuses = unionMembers('WorkerJobStatus');
-  assert.deepEqual([...TERMINAL_JOB_STATUSES].sort(), ['cancelled', 'failed', 'missed', 'succeeded', 'superseded']);
+  // E54: `draft_saved` ends a draft-mode job (the owner posts the draft on the platform).
+  assert.deepEqual([...TERMINAL_JOB_STATUSES].sort(), ['cancelled', 'draft_saved', 'failed', 'missed', 'succeeded', 'superseded']);
   assert.ok(TERMINAL_JOB_STATUSES.every(status => statuses.includes(status)));
   for (const status of ['outcome_unknown', 'unreported'] as const) {
     assert.ok(!TERMINAL_JOB_STATUSES.includes(status));

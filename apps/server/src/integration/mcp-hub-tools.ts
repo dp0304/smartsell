@@ -33,9 +33,9 @@ const descriptions: Record<HubToolName, string> = {
   post_schedule: "Schedule one post to one or more channels in ONE call. Times are local wall-clock in `timezone` (default: the workspace time zone). Each channel gets its own post_id. Never invent captions. "
     + 'If the owner gave no caption or hashtags, ask once whether to post without text; send no_caption: true only after the owner said so. '
     + "The owner's channel settings decide approval and which machine posts. Afterwards report each post's local time, machine, status and web_url. "
+    + 'cover_media_id (TikTok only): an image from media_upload as the video cover. If owner_action is post_draft, the Worker saves a TikTok draft and the owner posts it there. '
     // E53: the per-platform caption rules, where the model writes the captions (WorkBuddy drops the server instructions, E48).
-    + CAPTION_RULES_SHORT + ' '
-    + 'cover_media_id (TikTok only): an image from media_upload as the video cover. If owner_action is post_draft, the Worker saves a TikTok draft and the owner posts it there.',
+    + CAPTION_RULES_SHORT,
   post_update: 'Change one post: action "reschedule" (when, timezone), "cancel" (reason), "edit_caption" (caption) or "set_cover" (cover_media_id, null removes; TikTok only). Published, cancelled and saved_as_draft posts are final; a post whose result is unknown must be confirmed by the owner first. A post the owner rejected is submitted again only when you reschedule or edit it. '
     + 'edit_caption checks the same caption limits as post_schedule (CAPTION_TOO_LONG).',
   posts_list: 'List posts by local date (default: today to 7 days ahead, workspace time zone), status, channel or machine.',

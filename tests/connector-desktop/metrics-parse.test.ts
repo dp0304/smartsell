@@ -53,7 +53,10 @@ test('the selector registry validates, carries the metric steps and marks every 
     const metricPatterns = Object.keys(table[provider].patterns).filter(id => /^metric/.test(id));
     assert.ok(metricSteps.length >= (provider === 'x' ? 6 : 7), `${provider} metric steps`);
     for (const id of [...metricSteps, ...metricPatterns]) assert.equal(unverifiedSelector(table, provider, id), true, `${id} is marked unverified`);
-    // The publishing selectors verified in earlier waves are not swept up by the marker.
-    for (const id of Object.keys(table[provider].steps).filter(step => !/metric/.test(step))) assert.equal(unverifiedSelector(table, provider, id), false, id);
+    // E54's platform-message, draft and cover steps are new and unverified too; the publishing selectors verified in
+    // earlier waves are not swept up by the marker.
+    const e54 = (step: string) => /^(x\.platform_message$|tt\.(platform_message|field_message|toast|save_draft|draft_|cover_))/.test(step);
+    for (const id of Object.keys(table[provider].steps).filter(e54)) assert.equal(unverifiedSelector(table, provider, id), true, `${id} is marked unverified`);
+    for (const id of Object.keys(table[provider].steps).filter(step => !/metric/.test(step) && !e54(step))) assert.equal(unverifiedSelector(table, provider, id), false, id);
   }
 });

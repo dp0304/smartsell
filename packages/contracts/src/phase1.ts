@@ -93,7 +93,7 @@ export const RESERVED_JOB_KINDS = ['read_comments', 'send_reply', 'import_catalo
 export type WorkerJobKind = typeof WORKER_JOB_KINDS[number];
 export type WorkerJobStatus = 'queued' | 'claimed' | 'ready' | 'running' | 'submitting' | 'result_pending' | 'succeeded'
   | 'needs_owner' | 'failed' | 'missed' | 'outcome_unknown' | 'unreported' | 'releasing' | 'cancelled' | 'superseded'
-  // E54: the Worker saved the post as a platform draft (draft mode); nothing was posted. Final until the owner pastes the URL.
+  // E54: the Worker saved the post as a platform draft (draft mode), nothing was posted. Final until the owner pastes the URL.
   | 'draft_saved';
 export const TERMINAL_JOB_STATUSES: readonly WorkerJobStatus[] = ['succeeded', 'failed', 'missed', 'cancelled', 'superseded', 'draft_saved'];
 export type RevokeReason = 'cancelled' | 'approval_invalidated' | 'superseded';
