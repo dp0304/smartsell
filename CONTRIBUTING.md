@@ -20,6 +20,8 @@ pnpm dev                        # API 127.0.0.1:3401，Web 127.0.0.1:5173
 
 **Worker App：**`pnpm --filter @smartsell/connector-desktop start`，測試與打包見 [apps/connector-desktop/README.md](apps/connector-desktop/README.md)。操作手冊的截圖用 `SMARTSELL_DOCS_SCREENSHOTS=1 pnpm exec playwright test tests/web-e2e/docs-screenshots.spec.mjs` 重新產生（畫面文字改了就更新）。
 
+**網站：**`website/` 是 GitHub Pages 的靜態網站（繁體中文 `index.html`、英文 `en/index.html`，一份 `style.css`，沒有框架與外部字型）。`node scripts/website.mjs` 把它和 `docs/images/` 的截圖組到 `dist/website/`，打開 `dist/website/index.html` 預覽；`node --test scripts/website.test.mjs` 檢查所有連結、錨點與圖片。推到 `main` 且改到 `website/` 或 `docs/images/` 時，`.github/workflows/deploy-website.yml` 會發布到 Pages。第一次要由倉庫擁有者在 GitHub 的「Settings → Pages → Build and deployment → Source」選 **GitHub Actions**，網址是 `https://dp0304.github.io/smartsell/`；沒開啟前那個 workflow 的 deploy 會失敗，不影響其他檢查。
+
 ## 提交前
 
 | 指令 | 用途 |

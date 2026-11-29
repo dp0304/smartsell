@@ -6,6 +6,8 @@ SmartSell lets the AI assistant on your own computer (Codex, Claude Code or Work
 
 **Who it is for:** solo sellers and creators (and small teams) with several social accounts spread over several computers, who want to say "post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C" instead of uploading by hand in each dashboard.
 
+**Keywords:** social media for creators, multiple accounts, cross-posting, scheduled posts, AI assistant, MCP, X (Twitter), TikTok, Codex, Claude Code, WorkBuddy
+
 ![Today: what needs you](docs/images/web-today-en.png)
 
 ## What it does

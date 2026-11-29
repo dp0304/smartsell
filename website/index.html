@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartSell：讓 AI 助手在你自己的 Chrome 裡替你發社群貼文</title>
+  <meta name="description" content="SmartSell 讓你電腦上的 AI 助手（Codex、Claude Code、WorkBuddy）指揮你的好幾台電腦，在你自己已經登入的 Chrome 裡排程發 X 與 TikTok 貼文，結果自動回報。非商業用途免費。">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://dp0304.github.io/smartsell/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://dp0304.github.io/smartsell/">
+  <link rel="alternate" hreflang="en" href="https://dp0304.github.io/smartsell/en/">
+  <link rel="alternate" hreflang="x-default" href="https://dp0304.github.io/smartsell/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SmartSell：讓 AI 助手在你自己的 Chrome 裡替你發社群貼文">
+  <meta property="og:description" content="一句話交代 AI 助手，到點由帳號所在的那台電腦在你的 Chrome 裡發出 X 與 TikTok 貼文。">
+  <meta property="og:url" content="https://dp0304.github.io/smartsell/">
+  <meta property="og:image" content="https://dp0304.github.io/smartsell/images/web-today.png">
+  <meta property="og:locale" content="zh_TW">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要內容</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="SmartSell 首頁">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6z"/></svg></span>
+        SmartSell
+      </a>
+      <nav class="site-nav" aria-label="主要導覽">
+        <ul>
+          <li><a href="#features">功能</a></li>
+          <li><a href="#screenshots">畫面</a></li>
+          <li><a href="#start">快速開始</a></li>
+          <li><a href="#docs">文件</a></li>
+          <li><a href="#license">授權</a></li>
+          <li><a href="#get">下載</a></li>
+          <li><a class="lang" href="en/" hreflang="en" lang="en">English</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <div>
+          <h1>讓 AI 助手在你自己的 Chrome 裡替你發社群貼文</h1>
+          <p class="lead">SmartSell 讓你電腦上的 AI 助手（Codex、Claude Code、WorkBuddy）指揮你的好幾台電腦，<strong>在你平常用、已經登入的 Chrome 裡</strong>排程發文，結果自動回報。網頁讓你看今天要你處理什麼、每台機器與每個帳號的狀態、日曆與每則貼文的結果。</p>
+          <div class="actions">
+            <a class="button primary" href="#start">快速開始</a>
+            <a class="button" href="https://github.com/dp0304/smartsell">GitHub</a>
+            <a class="button" href="https://gitee.com/yueshutech/smartsell">Gitee 鏡像</a>
+          </div>
+          <p class="keywords">自媒體 · 多帳號 · 多平台發文 · 排程發文 · AI 助手 · MCP · X · TikTok</p>
+        </div>
+        <div class="hero-shot">
+          <img src="images/web-today.png" width="1280" height="1495" alt="SmartSell 的今日頁：最上面是今天的數字，下面「要你處理」列出等你核准的 X 貼文、被擋下的 TikTok 貼文與還沒設定完成的帳號，再往下是接下來 48 小時要發的貼文。" fetchpriority="high">
+        </div>
+      </div>
+    </div>
+
+    <section id="who" aria-labelledby="who-title">
+      <div class="wrap">
+        <h2 id="who-title">給誰用</h2>
+        <p class="section-intro">一個人或小團隊經營的跨境賣家與創作者：有好幾個社群帳號、分散在好幾台電腦上，想用一句話交代「把這支影片明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok」，而不是一個一個後台手動上傳。資料都留在你自己架的中樞，不經過任何 SmartSell 的伺服器。</p>
+      </div>
+    </section>
+
+    <section id="features" class="alt" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">能做什麼</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>排程發文</h3>
+            <p>X 與 TikTok 的影片貼文，到點由帳號綁定的那台電腦在你的 Chrome 裡發出，貼文網址自動讀回來。影片走 API 分段上傳、可續傳，不經過模型。</p>
+          </article>
+          <article class="card">
+            <h3>你決定要不要先看</h3>
+            <p>每個帳號可選「Agent 說要發就直接發」或「要我在網頁按核准」。代按發布前要你逐個帳號確認風險；沒確認時，Worker 準備好後停在「發布」前等你按。</p>
+          </article>
+          <article class="card">
+            <h3>出事就停，絕不亂補</h3>
+            <p>沒登入、驗證碼、二次驗證一律停下來通知你（網頁、筆電、手機推播）。結果不明的貼文絕不自動重發，錯過時間也不會在你不知情時補發。</p>
+          </article>
+          <article class="card">
+            <h3>遙控（預設關閉）</h3>
+            <p>你為某台機器開啟並列出允許的網站或 App 後，AI 助手可以在那台電腦的 Chrome 或插著的 Android 手機上一步一步操作，例如到電商後台改庫存。</p>
+          </article>
+        </div>
+
+        <h3 id="how" class="subhead">怎麼運作</h3>
+        <div class="flow" role="list" aria-label="從 AI 助手到發文的流程">
+          <div class="node" role="listitem"><strong>你的筆電</strong><span>Codex、Claude Code 或 WorkBuddy，透過 MCP 交代工作</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node" role="listitem"><strong>中樞</strong><span>家裡一台常開的電腦，經 Tailscale 只在你的私人網路裡連得到；帳號綁哪台機器就派給哪台</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node" role="listitem"><strong>每台發文的電腦</strong><span>SmartSell Worker 在你自己的 Chrome 裡發 X 或 TikTok，把結果回報中樞</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots" aria-labelledby="screenshots-title">
+      <div class="wrap">
+        <h2 id="screenshots-title">畫面</h2>
+        <p class="section-intro">截圖用的是虛構資料（Mac-B、Win-C、@lurelab_x）。點圖片看完整大小。</p>
+        <ul class="gallery">
+          <li><figure>
+            <a class="shot" href="images/web-today.png"><img src="images/web-today.png" width="1280" height="1495" loading="lazy" alt="今日頁：今天的數字、要你處理的事、接下來 48 小時的貼文、機器與最近發出的貼文。"></a>
+            <figcaption><strong>今日</strong>今天要你處理什麼：核准、帳號設定、被擋下或結果不明的貼文。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-post.png"><img src="images/web-post.png" width="1280" height="826" loading="lazy" alt="貼文頁：一則排到 X 與 TikTok 的貼文，顯示時間、機器、狀態、文案與核准按鈕。"></a>
+            <figcaption><strong>貼文</strong>核准或駁回、改時間、取消，看每一步的時間軸。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-channel.png"><img src="images/web-channel.png" width="1280" height="2538" loading="lazy" alt="帳號頁：X 帳號的就緒清單、核准方式、代按發布的風險確認、試跑與限制。"></a>
+            <figcaption><strong>帳號與就緒清單</strong>核准方式、代按發布的風險、試跑一次。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-calendar.png"><img src="images/web-calendar.png" width="1280" height="800" loading="lazy" alt="日曆頁：月檢視裡標出每天要發的貼文。"></a>
+            <figcaption><strong>日曆</strong>月、週、列表三種檢視。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-machine.png"><img src="images/web-machine.png" width="1280" height="1431" loading="lazy" alt="機器頁：Mac-B 的狀態、帳號、即將發出的貼文，以及遙控設定（允許的網站與 App）。"></a>
+            <figcaption><strong>機器與遙控</strong>每台機器的狀態，開關遙控並列出允許的網站與 App。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-agent.png"><img src="images/web-agent.png" width="1280" height="1699" loading="lazy" alt="Agent 頁：連接 AI 助手的兩種方式與 Agent 的活動紀錄。"></a>
+            <figcaption><strong>Agent</strong>連接 Codex、Claude Code 或 WorkBuddy，看 Agent 做了什麼。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/web-setup.png"><img src="images/web-setup.png" width="1280" height="800" loading="lazy" alt="開始設定精靈：工作區時區、連接機器、新增帳號、通知、連接 AI 助手五個步驟。"></a>
+            <figcaption><strong>開始設定</strong>五個步驟帶你設定好，每一步都可以稍後再做。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/worker-running.png"><img src="images/worker-running.png" width="900" height="1260" loading="lazy" alt="SmartSell Worker App：已連上中樞與你的 Chrome，列出帳號與已領到的發文任務。"></a>
+            <figcaption><strong>Worker App</strong>每台發文的電腦上：連線、你的 Chrome、帳號與任務。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/worker-chrome-setup.png"><img src="images/worker-chrome-setup.png" width="900" height="1141" loading="lazy" alt="Worker App 引導你在 Chrome 載入 SmartSell 擴充功能的步驟。"></a>
+            <figcaption><strong>用你自己的 Chrome</strong>載入 SmartSell 擴充功能，約 1 分鐘。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/worker-role.png"><img src="images/worker-role.png" width="900" height="780" loading="lazy" alt="Worker App 第一次打開：選這台電腦是發文的機器，還是只連 AI 助手的筆電。"></a>
+            <figcaption><strong>選擇用途</strong>同一個 App：發文的機器（Worker）或你的筆電。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/worker-pair.png"><img src="images/worker-pair.png" width="900" height="780" loading="lazy" alt="Worker App 的配對畫面：填中樞位址與機器名稱。"></a>
+            <figcaption><strong>配對</strong>貼上中樞位址、替機器取名，在瀏覽器授權。</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="images/worker-laptop.png"><img src="images/worker-laptop.png" width="900" height="780" loading="lazy" alt="筆電模式：連接 Codex 或 Claude Code、上傳進度與各台機器的通知。"></a>
+            <figcaption><strong>筆電模式</strong>同一個 App 在筆電上連接 AI 助手、接收通知。</figcaption>
+          </figure></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="start" class="alt" aria-labelledby="start-title">
+      <div class="wrap">
+        <h2 id="start-title">快速開始</h2>
+        <p class="section-intro">完整步驟與截圖在<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md">操作手冊</a>。目前沒有預先建置好的安裝包：中樞與 Worker 安裝包都從原始碼建置（需要 Node.js 24），安裝腳本會一併處理。</p>
+        <ol class="steps">
+          <li>
+            <h3>安裝中樞</h3>
+            <p>在一台常開、裝好 Tailscale 的 Mac 或 Windows 電腦上：</p>
+            <pre><code>git clone https://github.com/dp0304/smartsell.git ~/smartsell
+# 中國大陸可用 https://gitee.com/yueshutech/smartsell.git（內容相同）
+cd ~/smartsell &amp;&amp; bash scripts/install-hub.sh</code></pre>
+            <p>在已加入 tailnet 的瀏覽器打開它印出的網址，建立擁有者帳號；網頁的「開始設定」會帶你走完其餘步驟。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/hub-setup.md">中樞安裝與維護</a>）</p>
+          </li>
+          <li>
+            <h3>配對每台發文的電腦</h3>
+            <p>從「開始設定 → 下載 SmartSell Worker」下載並安裝，貼上中樞位址、取名（例如 Mac-B），在瀏覽器按「授權並返回桌面程式」。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md#4-每台發文的電腦安裝並配對-worker">手冊第 4 節</a>）</p>
+          </li>
+          <li>
+            <h3>用你自己的 Chrome</h3>
+            <p>在 Worker 按「改用我自己的 Chrome」，照 App 的步驟載入 SmartSell 擴充功能。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md#5-讓-worker-用你自己的-chrome">第 5 節</a>）</p>
+          </li>
+          <li>
+            <h3>新增帳號，完成就緒清單</h3>
+            <p>在 Worker 按「新增帳號」，再到網頁的帳號頁設定核准方式、代按發布的風險、TikTok 預設，試跑一次。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md#6-新增帳號完成就緒清單">第 6 節</a>）</p>
+          </li>
+          <li>
+            <h3>連接 AI 助手</h3>
+            <p>筆電裝同一個 App 選「這台是我的筆電」，或照網頁 Agent 頁的命令加入 Node relay。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md#7-連接你的-ai-助手">第 7 節</a>）</p>
+          </li>
+          <li>
+            <h3>直接交代</h3>
+            <p>「把 ~/Movies/video.mp4 明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok，文案：『新路亞實測』」。它會回報每則的時間、機器、狀態與網址；核准、風險確認、恢復暫停與確認結果留給你在網頁做。（<a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md#8-每天怎麼用">第 8 節</a>）</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="rules" aria-labelledby="rules-title">
+      <div class="wrap">
+        <div class="callout" role="note">
+          <h2 id="rules-title">請先了解平台規則</h2>
+          <p>X 的自動化規則禁止以腳本操作網站，TikTok 條款也限制自動化；帳號可能因此受限或停權。SmartSell 不偽造指紋、不規避偵測、不解驗證碼，代按發布前每個帳號都要你在網頁單獨確認風險；沒確認的帳號，Worker 會準備好貼文，停在「發布」前請你自己按。是否使用、用在哪些帳號，由你自行判斷並承擔。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="alt" aria-labelledby="docs-title">
+      <div class="wrap">
+        <h2 id="docs-title">文件</h2>
+        <div class="table-wrap">
+          <table>
+            <caption>文件放在原始碼倉庫裡；Gitee 是同一份內容的鏡像。</caption>
+            <thead><tr><th scope="col">文件</th><th scope="col">給誰</th><th scope="col">鏡像</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md">操作手冊</a></th><td>使用者：從安裝到每天使用、遙控、常見問題，附截圖</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/user-guide.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/hub-setup.md">中樞安裝與維護</a></th><td>架中樞的人：每個命令、預期輸出與錯誤處理</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/hub-setup.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/apps/connector-desktop/README.md">SmartSell Worker</a></th><td>Worker App、你自己的 Chrome 與擴充功能、遙控</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/apps/connector-desktop/README.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/restructure/phase1-owner-checklist.md">主人實機驗收檢查表</a></th><td>上線前在真實機器與帳號上逐項確認</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/restructure/phase1-owner-checklist.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/agent-guide.md">Agent 工作指南</a></th><td>AI 助手：工具怎麼用、什麼要先問主人</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/agent-guide.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/CONTRIBUTING.md">參與開發</a></th><td>開發者：環境、測試與提交規則</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/CONTRIBUTING.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/SECURITY.md">回報安全問題</a></th><td>資安研究者：私下回報的方式</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/SECURITY.md">Gitee</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="license" aria-labelledby="license-title">
+      <div class="wrap">
+        <h2 id="license-title">授權</h2>
+        <p class="section-intro">SmartSell 的原始碼公開，以 <a href="https://github.com/dp0304/smartsell/blob/main/LICENSE.md">PolyForm Noncommercial License 1.0.0</a> 授權；這不是 OSI 定義的開源授權。以下是白話說明，以條款原文為準。</p>
+        <div class="license">
+          <div class="card">
+            <h3>非商業用途：免費</h3>
+            <p>個人學習、研究與測試、沒有營利打算的興趣專案，以及慈善團體、學校、公共研究機構、政府機關使用。可以修改、轉發，但要附上條款（或它的網址）和 <code>Required Notice:</code> 那一行。</p>
+          </div>
+          <div class="card">
+            <h3>商業用途：要另外取得商用授權</h3>
+            <p>用來經營會賺錢的帳號、店鋪或品牌，替客戶代操，或拿它（或改過的版本）提供付費服務。請在 <a href="https://github.com/dp0304/smartsell/issues/new?title=%E5%95%86%E7%94%A8%E6%8E%88%E6%AC%8A">GitHub</a> 或 <a href="https://gitee.com/yueshutech/smartsell/issues">Gitee</a> 開一個標題寫「商用授權」的 issue，不必寫細節，我們會聯絡你。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="get" class="alt" aria-labelledby="get-title">
+      <div class="wrap">
+        <h2 id="get-title">取得 SmartSell</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>GitHub</h3>
+            <p>原始碼、issue 與 Worker 安裝包的 Release。</p>
+            <p><a class="button" href="https://github.com/dp0304/smartsell">github.com/dp0304/smartsell</a></p>
+          </div>
+          <div class="card">
+            <h3>Gitee（中國大陸）</h3>
+            <p>同一份程式碼的鏡像，也可以開 issue 與 pull request。</p>
+            <p><a class="button" href="https://gitee.com/yueshutech/smartsell">gitee.com/yueshutech/smartsell</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/dp0304/smartsell">GitHub</a></li>
+        <li><a href="https://gitee.com/yueshutech/smartsell">Gitee</a></li>
+        <li><a href="https://github.com/dp0304/smartsell/blob/main/LICENSE.md">PolyForm Noncommercial 1.0.0</a></li>
+        <li><a href="en/" hreflang="en" lang="en">English</a></li>
+      </ul>
+      <p>X 與 TikTok 是各自公司的商標；SmartSell 與它們沒有關係，也沒有得到它們的認可。</p>
+    </div>
+  </footer>
+</body>
+</html>

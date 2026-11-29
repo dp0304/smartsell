@@ -6,6 +6,8 @@
 
 **給誰用：**一個人或小團隊經營的跨境賣家與創作者，有好幾個社群帳號、分散在好幾台電腦上，想用一句話交代「把這支影片明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok」，而不是一個一個後台手動上傳。
 
+**關鍵字：**自媒體、多帳號、多平台發文、排程發文、AI 助手、MCP、X（Twitter）、TikTok、Codex、Claude Code、WorkBuddy
+
 ![今日頁：今天要你處理什麼](docs/images/web-today.png)
 
 ## 能做什麼

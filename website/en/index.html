@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SmartSell: your AI assistant posts to social media in your own Chrome</title>
+  <meta name="description" content="SmartSell lets the AI assistant on your computer (Codex, Claude Code or WorkBuddy) direct several of your computers to schedule X and TikTok posts inside your own, already signed-in Chrome, and report the results back. Free for noncommercial use.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://dp0304.github.io/smartsell/en/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://dp0304.github.io/smartsell/">
+  <link rel="alternate" hreflang="en" href="https://dp0304.github.io/smartsell/en/">
+  <link rel="alternate" hreflang="x-default" href="https://dp0304.github.io/smartsell/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SmartSell: your AI assistant posts to social media in your own Chrome">
+  <meta property="og:description" content="Tell your AI assistant once; at the scheduled time the machine each account is bound to posts to X or TikTok in your own Chrome.">
+  <meta property="og:url" content="https://dp0304.github.io/smartsell/en/">
+  <meta property="og:image" content="https://dp0304.github.io/smartsell/images/web-today-en.png">
+  <meta property="og:locale" content="en_US">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./" aria-label="SmartSell home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.5h6.5L9.5 22 20 9.5h-6.6z"/></svg></span>
+        SmartSell
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#screenshots">Screens</a></li>
+          <li><a href="#start">Quick start</a></li>
+          <li><a href="#docs">Docs</a></li>
+          <li><a href="#license">License</a></li>
+          <li><a href="#get">Get it</a></li>
+          <li><a class="lang" href="../" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Your AI assistant posts to social media in your own Chrome</h1>
+          <p class="lead">SmartSell lets the AI assistant on your own computer (Codex, Claude Code or WorkBuddy) direct several of your computers to post on social media <strong>inside your own, already signed-in Chrome</strong>, and report the results back. A web dashboard shows what needs you today, every machine and account, the calendar and the outcome of every post.</p>
+          <div class="actions">
+            <a class="button primary" href="#start">Quick start</a>
+            <a class="button" href="https://github.com/dp0304/smartsell">GitHub</a>
+            <a class="button" href="https://gitee.com/yueshutech/smartsell">Gitee mirror</a>
+          </div>
+          <p class="keywords">Creators · multiple accounts · cross-posting · scheduled posts · AI assistant · MCP · X · TikTok</p>
+        </div>
+        <div class="hero-shot">
+          <img src="../images/web-today-en.png" width="1280" height="1495" alt="SmartSell's Today page: today's counts at the top, then what needs you (an X post waiting for approval, a blocked TikTok post, an account that is not set up yet), then the posts of the next 48 hours." fetchpriority="high">
+        </div>
+      </div>
+    </div>
+
+    <section id="who" aria-labelledby="who-title">
+      <div class="wrap">
+        <h2 id="who-title">Who it is for</h2>
+        <p class="section-intro">Solo sellers and creators, and small teams, with several social accounts spread over several computers, who want to say "post this video tomorrow at 9:00 to X on Mac-B and TikTok on Win-C" instead of uploading by hand in each dashboard. Your data stays on a hub you run yourself; there is no SmartSell server in between.</p>
+      </div>
+    </section>
+
+    <section id="features" class="alt" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">What it does</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Scheduled posts</h3>
+            <p>Video posts to X and TikTok, published on time by the machine each account is bound to, inside your own Chrome, with the post URL read back. Media goes up through the API in checked, resumable chunks and never passes through the model.</p>
+          </article>
+          <article class="card">
+            <h3>You decide what to see first</h3>
+            <p>Per account, "post what the Agent schedules" or "I approve on the web". The Worker clicks "Post" only after you accept that risk for the account; otherwise it prepares the post and waits for you.</p>
+          </article>
+          <article class="card">
+            <h3>It stops instead of guessing</h3>
+            <p>Sign-in prompts, captchas and two-factor checks always stop and notify you (web, laptop, phone push). A post whose result is unknown is never re-posted, and a missed time is never made up without you.</p>
+          </article>
+          <article class="card">
+            <h3>Remote control (off by default)</h3>
+            <p>Once you turn it on for a machine and list the allowed sites or apps, the assistant can operate that machine's Chrome or a plugged-in Android phone step by step — a store backend, say.</p>
+          </article>
+        </div>
+
+        <h3 id="how" class="subhead">How it works</h3>
+        <div class="flow" role="list" aria-label="From the AI assistant to the post">
+          <div class="node" role="listitem"><strong>Your laptop</strong><span>Codex, Claude Code or WorkBuddy asks for work over MCP</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node" role="listitem"><strong>The hub</strong><span>An always-on computer at home, reachable only on your private Tailscale network; each account is bound to one machine</span></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="node" role="listitem"><strong>Each posting machine</strong><span>The SmartSell Worker posts to X or TikTok in your own Chrome and reports back to the hub</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="screenshots" aria-labelledby="screenshots-title">
+      <div class="wrap">
+        <h2 id="screenshots-title">Screens</h2>
+        <p class="section-intro">Made-up data (Mac-B, Win-C, @lurelab_x). The web app has English; most screenshots below show its Traditional Chinese interface, and the Worker App is in Traditional Chinese. Select a picture to see it full size.</p>
+        <ul class="gallery">
+          <li><figure>
+            <a class="shot" href="../images/web-today-en.png"><img src="../images/web-today-en.png" width="1280" height="1495" loading="lazy" alt="Today: today's counts, what needs you, the next 48 hours, machines and recent posts, in English."></a>
+            <figcaption><strong>Today</strong>What needs you: approvals, account setup, blocked posts and posts with an unknown result.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-post.png"><img src="../images/web-post.png" width="1280" height="826" loading="lazy" alt="A post scheduled to X and TikTok, with its time, machine, status, caption and the approve button."></a>
+            <figcaption><strong>Post</strong>Approve or reject, reschedule, cancel, and see the timeline of every step.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-channel.png"><img src="../images/web-channel.png" width="1280" height="2538" loading="lazy" alt="An X account's readiness checklist: approval mode, the click-Post risk confirmation, a dry run and limits."></a>
+            <figcaption><strong>Account checklist</strong>Approval mode, the click-Post risk, a dry run.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-calendar.png"><img src="../images/web-calendar.png" width="1280" height="800" loading="lazy" alt="The calendar's month view with the posts of each day."></a>
+            <figcaption><strong>Calendar</strong>Month, week and list views.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-machine.png"><img src="../images/web-machine.png" width="1280" height="1431" loading="lazy" alt="Mac-B's machine page: status, accounts, upcoming posts and the remote-control settings with the allowed sites and apps."></a>
+            <figcaption><strong>Machines and remote control</strong>Each machine's status; turn remote control on and list the allowed sites and apps.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-agent.png"><img src="../images/web-agent.png" width="1280" height="1699" loading="lazy" alt="The Agent page: two ways to connect an AI assistant and the Agent's activity log."></a>
+            <figcaption><strong>Agent</strong>Connect Codex, Claude Code or WorkBuddy and see what the Agent did.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/web-setup.png"><img src="../images/web-setup.png" width="1280" height="800" loading="lazy" alt="The setup wizard's five steps: workspace time zone, connect machines, add accounts, notifications, connect the AI assistant."></a>
+            <figcaption><strong>Setup wizard</strong>Five steps; each can wait until later.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/worker-running.png"><img src="../images/worker-running.png" width="900" height="1260" loading="lazy" alt="The SmartSell Worker App connected to the hub and to your Chrome, listing its account and a claimed posting task."></a>
+            <figcaption><strong>Worker App</strong>On each posting machine: connection, your Chrome, accounts and tasks.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/worker-chrome-setup.png"><img src="../images/worker-chrome-setup.png" width="900" height="1141" loading="lazy" alt="The Worker App's steps for loading the SmartSell extension into Chrome."></a>
+            <figcaption><strong>Your own Chrome</strong>Load the SmartSell extension; about a minute.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/worker-role.png"><img src="../images/worker-role.png" width="900" height="780" loading="lazy" alt="The Worker App's first screen: this computer posts (Worker), or it is your laptop that only connects the AI assistant."></a>
+            <figcaption><strong>Choose a role</strong>One App: a posting machine (Worker) or your laptop.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/worker-pair.png"><img src="../images/worker-pair.png" width="900" height="780" loading="lazy" alt="Pairing in the Worker App: the hub address and the machine's name."></a>
+            <figcaption><strong>Pairing</strong>Paste the hub address, name the machine, authorize it in the browser.</figcaption>
+          </figure></li>
+          <li><figure>
+            <a class="shot" href="../images/worker-laptop.png"><img src="../images/worker-laptop.png" width="900" height="780" loading="lazy" alt="Laptop mode: connect Codex or Claude Code, upload progress and notifications from every machine."></a>
+            <figcaption><strong>Laptop mode</strong>The same App connects your AI assistant and shows notifications.</figcaption>
+          </figure></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="start" class="alt" aria-labelledby="start-title">
+      <div class="wrap">
+        <h2 id="start-title">Quick start</h2>
+        <p class="section-intro">The step-by-step <a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md">owner's manual</a> with screenshots is in Traditional Chinese. There are no prebuilt installers yet: the hub and the Worker installers are built from source (Node.js 24); the install script does it for you.</p>
+        <ol class="steps">
+          <li>
+            <h3>Install the hub</h3>
+            <p>On an always-on Mac or Windows computer with Tailscale:</p>
+            <pre><code>git clone https://github.com/dp0304/smartsell.git ~/smartsell
+# or the Gitee mirror: https://gitee.com/yueshutech/smartsell.git
+cd ~/smartsell &amp;&amp; bash scripts/install-hub.sh</code></pre>
+            <p>Open the printed setup URL from a browser on your tailnet and create the owner account; the web app's setup wizard guides the rest. (<a href="https://github.com/dp0304/smartsell/blob/main/docs/hub-setup.md">Hub setup and maintenance</a>)</p>
+          </li>
+          <li>
+            <h3>Pair each posting machine</h3>
+            <p>Download the Worker from the setup wizard, install it, paste the hub address, name the machine (e.g. Mac-B) and authorize it in the browser. The installers are not code-signed yet.</p>
+          </li>
+          <li>
+            <h3>Use your own Chrome</h3>
+            <p>Click "use my own Chrome" in the Worker and load the SmartSell extension as the App shows. (<a href="https://github.com/dp0304/smartsell/blob/main/apps/connector-desktop/README.md">Worker README</a>)</p>
+          </li>
+          <li>
+            <h3>Add accounts</h3>
+            <p>Add X or TikTok accounts in the Worker, then finish each account's checklist in the web app: approval mode, the click-Post risk confirmation, TikTok defaults, a dry run.</p>
+          </li>
+          <li>
+            <h3>Connect your AI assistant</h3>
+            <p>Use the laptop mode of the same App, or the Node relay commands on the web app's Agent page (Codex, Claude Code and WorkBuddy all work).</p>
+          </li>
+          <li>
+            <h3>Ask it to post</h3>
+            <p>"Post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C." It reports each post's local time, machine, status and URL; approvals, risk confirmations, resuming and confirming results stay with you in the web app.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="rules" aria-labelledby="rules-title">
+      <div class="wrap">
+        <div class="callout" role="note">
+          <h2 id="rules-title">Know the platform rules</h2>
+          <p>X's automation rules forbid scripting the website and TikTok's terms restrict automation; accounts can be limited or suspended. SmartSell never spoofs fingerprints, evades detection or solves captchas, and before the Worker may click "Post" for an account you confirm that risk for that account in the web app; otherwise the Worker prepares the post and waits for you to click. Whether and where to use it is your decision.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="alt" aria-labelledby="docs-title">
+      <div class="wrap">
+        <h2 id="docs-title">Documentation</h2>
+        <div class="table-wrap">
+          <table>
+            <caption>The documents live in the source repository, in Traditional Chinese unless noted; Gitee mirrors the same content.</caption>
+            <thead><tr><th scope="col">Document</th><th scope="col">For</th><th scope="col">Mirror</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/README.en.md">README (English)</a></th><td>Everyone: what it is, quick start, tools, license</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/README.en.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/user-guide.md">Owner's manual</a></th><td>Users: install, daily use, remote control, troubleshooting, with screenshots</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/user-guide.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/hub-setup.md">Hub setup and maintenance</a></th><td>Whoever runs the hub: every command, expected output and error</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/hub-setup.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/apps/connector-desktop/README.md">SmartSell Worker</a></th><td>The Worker App, your own Chrome and the extension, remote control</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/apps/connector-desktop/README.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/docs/agent-guide.md">Agent guide</a></th><td>AI assistants: how to use the tools, what to ask the owner first</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/docs/agent-guide.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/CONTRIBUTING.md">Contributing</a></th><td>Developers: setup, tests and commit rules</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/CONTRIBUTING.md">Gitee</a></td></tr>
+              <tr><th scope="row"><a href="https://github.com/dp0304/smartsell/blob/main/SECURITY.md">Security reports</a></th><td>Security researchers: how to report privately</td><td><a href="https://gitee.com/yueshutech/smartsell/blob/master/SECURITY.md">Gitee</a></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="license" aria-labelledby="license-title">
+      <div class="wrap">
+        <h2 id="license-title">License</h2>
+        <p class="section-intro">SmartSell's source is public under the <a href="https://github.com/dp0304/smartsell/blob/main/LICENSE.md">PolyForm Noncommercial License 1.0.0</a>; it is not an OSI open-source license. This summary is not the license; the terms govern.</p>
+        <div class="license">
+          <div class="card">
+            <h3>Noncommercial use: free</h3>
+            <p>Personal study, research and testing, hobby projects with no commercial application, and use by charities, schools, public research organizations and government institutions. You may change and share it if you pass on the terms (or their URL) and the <code>Required Notice:</code> line.</p>
+          </div>
+          <div class="card">
+            <h3>Commercial use: needs a commercial license</h3>
+            <p>Running accounts, a shop or a brand that make money, operating accounts for clients, or offering it (or a changed version) as a paid service. Open an issue on <a href="https://github.com/dp0304/smartsell/issues/new?title=%E5%95%86%E7%94%A8%E6%8E%88%E6%AC%8A%20%2F%20Commercial%20license">GitHub</a> or <a href="https://gitee.com/yueshutech/smartsell/issues">Gitee</a> titled <span lang="zh-Hant">「商用授權」</span> (commercial license); no details needed, and we will contact you.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="get" class="alt" aria-labelledby="get-title">
+      <div class="wrap">
+        <h2 id="get-title">Get SmartSell</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>GitHub</h3>
+            <p>Source, issues and the Worker installer releases.</p>
+            <p><a class="button" href="https://github.com/dp0304/smartsell">github.com/dp0304/smartsell</a></p>
+          </div>
+          <div class="card">
+            <h3>Gitee (mainland China)</h3>
+            <p>A mirror of the same code; issues and pull requests are welcome there too.</p>
+            <p><a class="button" href="https://gitee.com/yueshutech/smartsell">gitee.com/yueshutech/smartsell</a></p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/dp0304/smartsell">GitHub</a></li>
+        <li><a href="https://gitee.com/yueshutech/smartsell">Gitee</a></li>
+        <li><a href="https://github.com/dp0304/smartsell/blob/main/LICENSE.md">PolyForm Noncommercial 1.0.0</a></li>
+        <li><a href="../" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li>
+      </ul>
+      <p>X and TikTok are trademarks of their respective companies; SmartSell is not affiliated with or endorsed by them.</p>
+    </div>
+  </footer>
+</body>
+</html>
