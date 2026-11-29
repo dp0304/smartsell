@@ -241,7 +241,12 @@ export class ChromeCdpPage implements CdpPage {
     // Never click through an overlay: the node under the point must be the target or inside it. When no node can be hit
     // at the point (it is outside the viewport, e.g. below a fixed dialog that cannot scroll), the mouse events would land
     // on nothing while the caller counts a click: refuse instead (E2E-1, closure-S8).
-    const hit = await this.#send<{ backendNodeId: number }>('DOM.getNodeForLocation', { x: Math.round(x), y: Math.round(y), includeUserAgentShadowDOM: false })
+    // getBoxModel answers in viewport coordinates, getNodeForLocation hit-tests in document coordinates: on a page the
+    // window has scrolled (scrollIntoViewIfNeeded just above may scroll it) the point needs the scroll offset, or the
+    // hit lands on whatever sits that far above the target (E56: found on long comment pages).
+    const view = await this.#evaluate<[number, number, number, number]>('[window.scrollX, window.scrollY, window.innerWidth, window.innerHeight]').catch(() => null);
+    if (view && (x < 0 || y < 0 || x > view[2] || y > view[3])) throw new NodeNotClickable('offscreen');
+    const hit = await this.#send<{ backendNodeId: number }>('DOM.getNodeForLocation', { x: Math.round(x + (view?.[0] ?? 0)), y: Math.round(y + (view?.[1] ?? 0)), includeUserAgentShadowDOM: false })
       .catch(() => null);
     if (!hit) throw new NodeNotClickable('offscreen');
     if (hit.backendNodeId !== node.backendNodeId) {
