@@ -132,6 +132,8 @@ export interface Stack {
   readonly video: TestMedia | null;
   readonly mediaDir: string;
   readonly agentToken: string;
+  /** The owner's sign-in (E51: pnpm live-check signs in like the web page). */
+  readonly owner: { username: string; password: string };
   readonly mcpCalls: McpCall[];
   log(line: string): void;
   /** Owner (session cookie + CSRF) REST call under /api/v1/workspaces/:ws. Throws HttpError unless 2xx. */
@@ -248,8 +250,9 @@ async function startStackParts(options: StackOptions, cleanups: (() => unknown)[
   await startHub();
 
   // ---------- owner ----------
+  const password = ownerPassword();
   const setup = await fetch(`${origin}/api/v1/setup`, { method: 'POST', headers: { 'content-type': 'application/json', origin, 'x-setup-token': setupToken },
-    body: JSON.stringify({ username: 'owner', password: ownerPassword(), workspaceName: `E2E ${options.name}` }) });
+    body: JSON.stringify({ username: 'owner', password, workspaceName: `E2E ${options.name}` }) });
   assert.equal(setup.status, 201, await setup.clone().text());
   const session = ((await setup.json()) as { data: { csrf_token?: string; workspaces: { id: string }[] } }).data;
   const cookie = String(setup.headers.get('set-cookie')).split(';')[0];
@@ -443,6 +446,7 @@ async function startStackParts(options: StackOptions, cleanups: (() => unknown)[
   let closed = false;
   return {
     name: options.name, dir, logDir, origin, workspaceId, fixtures, ntfy, alerts, machines, channels, video, mediaDir, agentToken, mcpCalls,
+    owner: { username: 'owner', password },
     log, rest, restRaw, view, mcp,
     async reconnectMcp() { await client?.close().catch(() => {}); await connectMcp(); },
     killRelay() { const pid = transport?.pid; if (pid) process.kill(pid, 'SIGKILL'); },
