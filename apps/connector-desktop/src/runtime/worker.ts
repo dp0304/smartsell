@@ -18,6 +18,7 @@ import { bridgeSocketPath, BrowserBridge } from '../browser-bridge/bridge.ts';
 import { BrowserBindings, ownChromeLauncher } from '../browser-bridge/launcher.ts';
 import type { ChromeCdpPage } from '../drivers/cdp-page.ts';
 import { RemoteAgent } from '../remote/agent.ts';
+import { CommentsAgent } from './comments-agent.ts';
 import { systemAdb, type Adb } from '../remote/android.ts';
 import { RemoteSessions } from '../remote/sessions.ts';
 import { chromeLauncher, Profiles, type BrowserLauncher } from './profiles.ts';
@@ -212,21 +213,28 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
       localDryRun: options.localDryRun, platformUrl, log: options.log,
     },
   });
+  // E56: comments on published posts (read on request, replies under the posting safeguards); yields to posting.
+  const comments = new CommentsAgent({
+    dataDir: join(options.dataDir, 'comments'), hub, profiles, selectors: () => selectors.table, jobs: () => store.jobs(),
+    emergencyStopped: () => runner.emergencyStopped, machineName: options.identity.machineName, platformUrl, time: clock,
+    prepareLeadMs: switches.prepareLeadMs, blockerPollMs: switches.blockerPollMs, log: options.log,
+    ...(switches.platformOrigins && { pollMs: 1000 }),
+  });
   supervisor = new Supervisor({
     hub, store, runner, clock, events, drivers, selectors, profiles, clientVersion: options.clientVersion, arch: options.arch,
     heartbeatMs: options.heartbeatMs, posture: options.posture, remoteAccess: options.remoteAccess, log: options.log,
   });
   const sup = supervisor;
   return {
-    events, clock, store, hub, selectors, drivers, media, profiles, runner, supervisor: sup, platformUrl, switches, browserMode, bridge, remote, proxy, transfers,
+    events, clock, store, hub, selectors, drivers, media, profiles, runner, supervisor: sup, platformUrl, switches, browserMode, bridge, remote, proxy, transfers, comments,
     /** Own-Chrome mode: open the socket the extension's native host connects to (idempotent). */
     async listenBridge() { await bridge?.listen(); },
     start() {
       void bridge?.listen().catch(error => options.log?.('browser bridge failed to start', { error: String(error) }));
-      runner.start(); void sup.start(); remote.start(); machineTasks.start();
+      runner.start(); void sup.start(); remote.start(); machineTasks.start(); comments.start();
     },
     async stop() {
-      await machineTasks.stop(); await transfers.stop(); await proxy.stop();
+      await comments.stop(); await machineTasks.stop(); await transfers.stop(); await proxy.stop();
       await remote.stop(); await remoteSessions?.closeAll(); await sup.stop(); await runner.stop(); profiles.closeAll(); await bridge?.close();
     },
     emergencyStop() { runner.emergencyStop(); },

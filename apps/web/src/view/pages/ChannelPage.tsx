@@ -14,6 +14,7 @@ import { JobRows } from './MachinesPage';
 import { READINESS_KEYS } from './ChannelsPage';
 import { ChannelMetricsSetting } from './post-metrics';
 import { SessionTransferSection } from './SessionTransfer';
+import { ChannelCommentsSection } from './ChannelComments';
 
 // ---------- 「重新登入」 (E21, §8.16 step 7): shared with Today's login card ----------
 
@@ -335,6 +336,7 @@ export function ChannelPage() {
       <ChannelMetricsSetting channelId={channel.channel_id} timezone={channel.timezone} />
       <DryRun channel={channel} />
       <SessionTransferSection channelId={channel.channel_id} provider={channel.provider} machine={channel.machine} />
+      <ChannelCommentsSection channelId={channel.channel_id} />
       <Section title={l(hub.channels.posts)}>
         {channel.posts.length ? <ul className="hub-rows">{channel.posts.map(post => <li key={post.post_id}>
           <RouterLink to={`${base}/posts/${encodeURIComponent(post.post_id)}`} className="hub-row">

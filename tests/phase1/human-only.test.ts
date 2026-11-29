@@ -21,17 +21,20 @@ import { readHubRecords } from '../e2e-phase1/hub-records.ts';
 const HUB_HUMAN_ONLY = [...HUMAN_ONLY].filter(name => name.startsWith('hub_')).sort();
 /**
  * §4.6 table, verbatim, plus E41's hub_machines_retire (「撤銷這台機器」), E50's hub_machines_remote_control, E55's
- * hub_channels_metrics (the per-channel metrics switch) and E57's machine proxy and session transfer operations: the hub
+ * hub_channels_metrics (the per-channel metrics switch), E56's comment decisions (settings, approve / reject a reply, an
+ * unknown reply's outcome, resuming after fail-stop) and E57's machine proxy and session transfer operations: the hub
  * operations that only a person may run.
  */
 const DESIGN_HUMAN_ONLY = ['hub_alerts_test', 'hub_alerts_update_channels', 'hub_channels_ack_automation_notice', 'hub_channels_ack_risk',
-  'hub_channels_bind_machine', 'hub_channels_clear_risk_ack', 'hub_channels_dry_run', 'hub_channels_metrics', 'hub_channels_update_settings', 'hub_jobs_force_release',
+  'hub_channels_bind_machine', 'hub_channels_clear_risk_ack', 'hub_channels_dry_run', 'hub_channels_metrics', 'hub_channels_update_settings',
+  'hub_comment_replies_approve', 'hub_comment_replies_confirm_sent', 'hub_comment_replies_mark_not_sent', 'hub_comment_replies_reject',
+  'hub_comments_resume_replies', 'hub_comments_settings', 'hub_jobs_force_release',
   'hub_jobs_resume', 'hub_machines_remote_control', 'hub_machines_resume', 'hub_machines_retire', 'hub_machines_update', 'hub_posts_confirm_result', 'hub_posts_mark_not_published',
   'hub_posts_retry',
   'hub_machines_proxy_get', 'hub_machines_proxy_test', 'hub_machines_proxy_update',
   'hub_session_transfers_cancel', 'hub_session_transfers_get', 'hub_session_transfers_list', 'hub_session_transfers_start'];
-/** §4.6 "Agent 可呼叫". */
-const AGENT_CALLABLE = ['hub_posts_schedule', 'hub_posts_update', 'hub_channels_check', 'hub_publishing_pause', 'hub_machines_pause'];
+/** §4.6 "Agent 可呼叫", plus E56's comment read and reply requests (a reply is a dry run unless confirmed). */
+const AGENT_CALLABLE = ['hub_posts_schedule', 'hub_posts_update', 'hub_channels_check', 'hub_publishing_pause', 'hub_machines_pause', 'hub_comments_read', 'hub_comments_reply'];
 
 async function freePort() {
   return new Promise<number>((resolve, reject) => {

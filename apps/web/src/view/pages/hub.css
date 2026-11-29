@@ -195,3 +195,6 @@
 .hub-metrics dd small { font-size: 12px; }
 .hub-sparkline { vertical-align: middle; color: var(--accent, currentColor); }
 .hub-metrics-inline { display: block; font-variant-numeric: tabular-nums; }
+
+/* E56: the reply ledger's status line starts at the left. */
+.hub-reply-head { justify-content: start; align-items: center; }

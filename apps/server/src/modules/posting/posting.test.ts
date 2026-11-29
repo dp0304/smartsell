@@ -118,7 +118,7 @@ function walk(schema: unknown, path: string, visit: (node: Data, path: string) =
 
 test('every hub tool schema is strict all the way down, under 4 KB, without $ref, $defs or \\p{', () => {
   assert.deepEqual(HUB_TOOL_NAMES, ['smartsell_overview', 'machines_list', 'channels_list', 'channel_check', 'media_upload', 'post_schedule',
-    'post_update', 'posts_list', 'post_get', 'post_metrics', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act']);
+    'post_update', 'posts_list', 'post_get', 'post_metrics', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act', 'comments_list', 'comment_reply']);
   for (const name of HUB_TOOL_NAMES) {
     const schema = toolInputSchema(name);
     const text = JSON.stringify(schema);
@@ -185,7 +185,9 @@ test('operations use their full hub_* names, are Agent-callable writes and sit o
   const { HUMAN_ONLY, agentCallable } = await import('../../operations.js');
   // E55's metrics operations live in this module too; they are checked on their own below.
   const metrics = new Set(['views_post_metrics', 'views_channel_metrics', 'hub_posts_metrics_refresh', 'hub_channels_metrics']);
-  const posting = operations.filter(op => !metrics.has(op.name));
+  const { commentOperations } = await import('./comments-ops.js');
+  // E56's comment operations have their own test (comments.test.ts); these are the four posting writes.
+  const posting = operations.filter(op => !metrics.has(op.name) && !commentOperations.includes(op));
   assert.deepEqual(posting.map(op => [op.method, op.path, op.name]), [
     ['POST', '/hub/posts/schedule', 'hub_posts_schedule'], ['POST', '/hub/posts/:id/update', 'hub_posts_update'],
     ['POST', '/hub/channels/:id/check', 'hub_channels_check'], ['POST', '/hub/pause', 'hub_publishing_pause']]);

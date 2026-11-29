@@ -7,6 +7,9 @@ import type { AddressInfo } from 'node:net';
 import { xCompose, xError, xHome, xLogin, xProfile, xStatus, xTwoFactor } from './x-pages.ts';
 import { ttContent, ttLegacyFrame, ttLogin, ttSettings, ttUpload } from './tiktok-pages.ts';
 import { ttMetricsVideo, xMetricsStatus, type FixtureMetrics, type PostWall } from './metrics-pages.ts';
+import { COMMENT_SCENARIOS, ttCommentsLogin, ttVideo, xCommentsLogin, xConversation, type CommentScenario, type FixtureComment, type XArticle } from './comment-pages.ts';
+
+export type { CommentScenario, FixtureComment } from './comment-pages.ts';
 
 export type Platform = 'x' | 'tiktok';
 // Beyond the §8.15 table (additive, L-worker): grok_overlay (a side panel covers the composer until Escape),
@@ -62,6 +65,12 @@ export interface PlatformFixtures {
   setPostMetrics(id: string, metrics: FixtureMetrics): void;
   /** E55: a sign-in or captcha wall over post pages (status and video pages). */
   setPostWall(platform: Platform, wall: PostWall): void;
+  /** E56: comments on a post (or replies to a comment): someone else's, as if written on the platform. Returns it. */
+  seedComment(input: Pick<FixtureComment, 'platform' | 'post_id' | 'author' | 'text'> & Partial<FixtureComment>): FixtureComment;
+  /** E56: every comment, including the replies the Worker posted (author = the signed-in account). */
+  comments(): FixtureComment[];
+  /** E56: how the comment pages behave (sign-in wall, captcha, refused / unconfirmed / rate-limited replies…). */
+  setCommentScenario(platform: Platform, name: CommentScenario): void;
   reset(): void;
   close(): Promise<void>;
 }
@@ -101,6 +110,8 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
   let xRefusedOnce = false;
   let contentRowTimes = true;
   let walls: Record<Platform, PostWall> = { x: null, tiktok: null };
+  let comments: FixtureComment[] = [];
+  let commentScenarios: Record<Platform, CommentScenario> = { x: 'ok', tiktok: 'ok' };
   let counter = 1861234567890123000n;
   const nextId = () => (counter += 1n).toString();
 
@@ -114,6 +125,33 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
 
   const xViewer = () => scenarios.x === 'handle_changed' ? 'fixture_x2' : FIXTURE_X_HANDLE;
   const ttViewer = () => scenarios.tiktok === 'handle_changed' ? 'fixture_tt2' : FIXTURE_TT_HANDLE;
+
+  const authorOf = (id: string) => posts.find(item => item.id === id)?.author ?? comments.find(item => item.id === id)?.author ?? null;
+  /** E56: an inline reply on X (CreateTweet with in_reply_to), shaped by the comment scenario. */
+  function xReply(response: ServerResponse, body: Record<string, unknown>) {
+    const scenario = commentScenarios.x;
+    if (scenario === 'reply_refused') return json(response, 200, { errors: [{ code: 433, message: 'You can’t reply to this conversation.' }] });
+    if (scenario === 'reply_rate_limited') return json(response, 200, { errors: [{ code: 185, message: 'User is over daily status update limit.' }] });
+    const parent = String(body.in_reply_to);
+    const reply: FixtureComment = { platform: 'x', id: nextId(), post_id: comments.find(item => item.id === parent)?.post_id ?? parent, parent_id: parent,
+      author: xViewer(), name: `Fixture ${xViewer()}`, text: String(body.text ?? '').replace(/\u00a0/g, ' '), created_at: new Date().toISOString(),
+      ...(scenario === 'reply_no_confirm' && { hidden: true }) };
+    comments.push(reply);
+    if (scenario === 'reply_no_confirm') return json(response, 200, { data: { create_tweet: {} } });
+    return json(response, 200, { data: { create_tweet: { tweet_results: { result: { rest_id: reply.id, legacy: { full_text: reply.text, in_reply_to_status_id_str: parent } } } } } });
+  }
+  /** E56: a TikTok comment reply (the comment box's Post). */
+  function ttReplyPosted(response: ServerResponse, body: Record<string, unknown>) {
+    const scenario = commentScenarios.tiktok;
+    if (scenario === 'reply_refused') return json(response, 200, { status_code: 2001, status_msg: 'comment failed' });
+    if (scenario === 'reply_rate_limited') return json(response, 200, { status_code: 2470, status_msg: 'too fast' });
+    const parent = typeof body.reply_to === 'string' && body.reply_to ? body.reply_to : String(body.video_id);
+    const reply: FixtureComment = { platform: 'tiktok', id: `c${nextId()}`, post_id: String(body.video_id), parent_id: parent, author: ttViewer(),
+      name: `Fixture ${ttViewer()}`, text: String(body.text ?? '').replace(/\u00a0/g, ' '), created_at: new Date().toISOString(),
+      ...(scenario === 'reply_no_confirm' && { hidden: true }) };
+    comments.push(reply);
+    return json(response, 200, { status_code: 0, hidden: scenario === 'reply_no_confirm', comment: { author: reply.author, name: reply.name, text: reply.text } });
+  }
 
   async function handleX(request: IncomingMessage, response: ServerResponse, url: URL) {
     const path = url.pathname.slice(2) || '/';
@@ -141,6 +179,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     }
     if (request.method === 'POST' && /^\/i\/api\/graphql\/[^/]+\/CreateTweet$/.test(path)) {
       const body = await readBody(request);
+      if (typeof body.in_reply_to === 'string') return xReply(response, body);
       if (scenario === 'post_error_not_created' || (scenario === 'post_error_once' && !xRefusedOnce)) {
         xRefusedOnce = true;
         return json(response, 200, { errors: [{ code: 131, message: 'Something went wrong. Try sending your post again in a minute.' }] });
@@ -153,7 +192,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
       return json(response, 200, { data: { create_tweet: { tweet_results: { result: { rest_id: post.id, legacy: { full_text: post.text } } } } } });
     }
     if (request.method !== 'GET') return json(response, 404, { error: 'not found' });
-    if (path === '/i/flow/login') return page(response, '/x/i/flow/login', xLogin(url.searchParams.get('next') ?? '/x/home'));
+    if (path === '/i/flow/login') return page(response, '/x/i/flow/login', commentScenarios.x === 'login_wall' ? xCommentsLogin() : xLogin(url.searchParams.get('next') ?? '/x/home'));
     if (path === '/i/flow/two-factor') return page(response, '/x/i/flow/two-factor', xTwoFactor(url.searchParams.get('next') ?? '/x/home'));
     if (path === '/home' || path === '/compose/post') {
       if (scenario === 'login_expired') return redirect(response, `/x/i/flow/login?next=${encodeURIComponent(`/x${path}`)}`);
@@ -162,10 +201,26 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     }
     const status = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)$/.exec(path);
     if (status) {
+      // E56: a post or a reply, with the replies below it and the inline reply box.
+      if (commentScenarios.x === 'login_wall') return redirect(response, `/x/i/flow/login?next=${encodeURIComponent(`/x${path}`)}`);
       const post = posts.find(item => item.platform === 'x' && item.id === status[2] && !item.hidden);
-      if (!post) return page(response, '/x/status/missing', xError());
-      if (post.metrics || walls.x) return page(response, `/x/${status[1]}/status`, xMetricsStatus(xViewer(), post, walls.x));
-      return page(response, `/x/${status[1]}/status`, xStatus(xViewer(), post, scenario));
+      const reply = comments.find(item => item.platform === 'x' && item.id === status[2] && !item.hidden);
+      if (!post && !reply) return page(response, '/x/status/missing', xError());
+      if (post && (post.metrics || walls.x)) return page(response, `/x/${status[1]}/status`, xMetricsStatus(xViewer(), post, walls.x));
+      // A post nobody commented on renders as before (read-back of posts, §8.8).
+      if (post && commentScenarios.x === 'ok' && !comments.some(item => item.platform === 'x' && item.parent_id === post.id)) {
+        return page(response, `/x/${status[1]}/status`, xStatus(xViewer(), post, scenario));
+      }
+      const focal: XArticle = post ? { id: post.id, author: post.author, name: `Fixture ${post.author}`, text: post.text, created_at: post.created_at, replying_to: null }
+        : { id: reply!.id, author: reply!.author, name: reply!.name, text: reply!.text, created_at: reply!.created_at, replying_to: authorOf(reply!.parent_id) };
+      const thread: XArticle[] = [];
+      for (const child of comments.filter(item => item.platform === 'x' && item.parent_id === focal.id && !item.hidden)) {
+        thread.push({ id: child.id, author: child.author, name: child.name, text: child.text, created_at: child.created_at, replying_to: null });
+        for (const grandchild of comments.filter(item => item.platform === 'x' && item.parent_id === child.id && !item.hidden)) {
+          thread.push({ id: grandchild.id, author: grandchild.author, name: grandchild.name, text: grandchild.text, created_at: grandchild.created_at, replying_to: child.author });
+        }
+      }
+      return page(response, `/x/${status[1]}/status`, xConversation(xViewer(), focal, thread, commentScenarios.x));
     }
     const profile = /^\/([A-Za-z0-9_]{1,15})$/.exec(path);
     if (profile) {
@@ -178,6 +233,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
   async function handleTikTok(request: IncomingMessage, response: ServerResponse, url: URL) {
     const path = url.pathname.slice('/tiktok'.length) || '/';
     const scenario = scenarios.tiktok as TikTokScenario;
+    if (request.method === 'POST' && path === '/api/comment/publish/') return ttReplyPosted(response, await readBody(request));
     if (request.method === 'POST' && path === '/tiktok/web/project/post/v1/') {
       const body = await readBody(request);
       if (scenario === 'post_error_not_created') return json(response, 200, { code: 7, message: 'Permission Denied' });
@@ -200,7 +256,14 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
       return json(response, 200, { status_code: 0, ...(scenario !== 'draft_list_only' && { toast: 'Saved to drafts' }) });
     }
     if (request.method !== 'GET') return json(response, 404, { error: 'not found' });
-    if (path === '/login') return page(response, '/tiktok/login', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', false));
+    if (path === '/login') return page(response, '/tiktok/login', commentScenarios.tiktok === 'login_wall' ? ttCommentsLogin() : ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', false));
+    const video = /^\/@([A-Za-z0-9_.]{1,64})\/video\/(\d{1,25})$/.exec(path);
+    if (video) {
+      if (commentScenarios.tiktok === 'login_wall') return redirect(response, `/tiktok/login?next=${encodeURIComponent(`/tiktok${path}`)}`);
+      const post = posts.find(item => item.platform === 'tiktok' && item.id === video[2] && !item.hidden);
+      if (!post) return send(response, 404, '<!doctype html><title>Video unavailable</title><h1>Video currently unavailable</h1>');
+      return page(response, '/tiktok/video', ttVideo(ttViewer(), post, comments.filter(item => item.platform === 'tiktok' && item.post_id === post.id && !item.hidden), commentScenarios.tiktok));
+    }
     if (path === '/login/verify') return page(response, '/tiktok/login/verify', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', true));
     const video = /^\/@([A-Za-z0-9_.]{1,64})\/video\/(\d+)$/.exec(path);
     if (video) {
@@ -254,6 +317,13 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
         return json(response, 200, { pending });
       }
       case '/__fixture/reset': api.reset(); return json(response, 200, { ok: true });
+      case '/__fixture/comments': return json(response, 200, comments);
+      case '/__fixture/comment': return json(response, 200, api.seedComment(await readBody(request) as Parameters<PlatformFixtures['seedComment']>[0]));
+      case '/__fixture/comment-scenario': {
+        const body = await readBody(request);
+        api.setCommentScenario(body.platform as Platform, body.name as CommentScenario);
+        return json(response, 200, { ok: true });
+      }
     }
     return json(response, 404, { error: 'unknown fixture endpoint' });
   }
@@ -295,7 +365,19 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     setContentRowTimes(visible) { contentRowTimes = visible; },
     setPostMetrics(id, metrics) { posts = posts.map(post => post.id === id ? { ...post, metrics } : post); },
     setPostWall(platform, wall) { walls = { ...walls, [platform]: wall }; },
+    seedComment(input) {
+      const comment: FixtureComment = { id: input.platform === 'x' ? nextId() : `c${nextId()}`, parent_id: input.post_id, name: `Fan ${input.author}`,
+        created_at: new Date(Date.now() - 3_600_000).toISOString(), ...input };
+      comments.push(comment);
+      return structuredClone(comment);
+    },
+    comments: () => structuredClone(comments),
+    setCommentScenario(platform, name) {
+      if (!COMMENT_SCENARIOS.includes(name)) throw new Error(`Unknown comment scenario ${name}`);
+      commentScenarios = { ...commentScenarios, [platform]: name };
+    },
     reset() {
+      comments = []; commentScenarios = { x: 'ok', tiktok: 'ok' };
       scenarios = { x: 'ok', tiktok: 'ok' }; posts = []; drafts = []; loads = {}; events = []; ownerClicks = { x: 0, tiktok: 0 }; uploads = new Map();
       lastPrivacy = 'PUBLIC_TO_EVERYONE'; xRefusedOnce = false; contentRowTimes = true; walls = { x: null, tiktok: null };
     },
