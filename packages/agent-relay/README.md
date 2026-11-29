@@ -15,9 +15,10 @@ node dist/smartsell-relay.mjs --hub https://<hub>.ts.net --token-file ~/.smartse
 node dist/smartsell-relay.mjs --config "<userData>/agent-relay/config.json"     # token in ./credential (0600)
 "<SmartSell Worker>" --mcp-relay                                                  # App mode (S9 calls relayMain)
 npx -y smartsell-mcp@latest --hub https://<hub>.ts.net --token-file ~/.smartsell/token   # once smartsell-mcp is on npm
+SMARTSELL_HUB_URL=https://<hub>.ts.net SMARTSELL_TOKEN=ss_command_… npx -y smartsell-mcp@latest   # E53: no flags
 ```
 
-Without `--hub`/`--token-file` or `--config`, `node …` and npx read `SMARTSELL_HUB` and `SMARTSELL_TOKEN_FILE`; App mode and `--config` never read the environment. `--url-max-bytes <size>` and `--url-timeout <seconds>` set the `{url}` download limits.
+Without `--hub`/`--token-file` or `--config`, `node …` and npx read `SMARTSELL_HUB_URL` (an https origin; a trailing `/mcp` is accepted; `SMARTSELL_HUB` is the same) and then `SMARTSELL_TOKEN_FILE` (a file, mode 600) or `SMARTSELL_TOKEN` (the token itself). The WorkBuddy connector (`integrations/workbuddy/connector`) passes the values the owner typed into its connect form this way. Flags and `config.json` always win; App mode and `--config` never read the environment. `--url-max-bytes <size>` and `--url-timeout <seconds>` set the `{url}` download limits.
 
 `pnpm --filter @smartsell/agent-relay build` writes `dist/smartsell-relay.mjs` and `dist/smartsell.mjs` (one ESM file each, Node 20+, only `node:` imports); the hub serves the relay at `GET /agent/relay.mjs`. Without a build, `bin/smartsell-relay.mjs` and `bin/smartsell.mjs` run the TypeScript sources directly on Node 22.18+.
 

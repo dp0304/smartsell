@@ -25,8 +25,9 @@ The relay and `smartsell` read the same settings; flags win over environment var
 
 | 選項 Flag | 環境變數 Env | 說明 Meaning |
 |---|---|---|
-| `--hub <https://…>` | `SMARTSELL_HUB` | 中樞位址，例如 `https://hub.tail1234.ts.net`。只接受 https（本機測試可用 `http://127.0.0.1`）。The hub origin; https only (http only on this computer). |
+| `--hub <https://…>` | `SMARTSELL_HUB_URL`（或 or `SMARTSELL_HUB`） | 中樞位址，例如 `https://hub.tail1234.ts.net`。只接受 https（本機測試可用 `http://127.0.0.1`）。The hub origin; https only (http only on this computer). |
 | `--token-file <path>` | `SMARTSELL_TOKEN_FILE` | 權杖檔，必須只有自己可讀（`chmod 600`）。The token file; it must be readable only by you. |
+| — | `SMARTSELL_TOKEN` | 權杖本身（WorkBuddy 等以環境變數傳設定的連接器用）；沒有權杖檔時才讀。The token itself, for hosts such as WorkBuddy that pass settings as environment variables; read only when no token file is given. |
 | `--config <config.json>` | — | SmartSell App 寫的設定檔（權杖讀旁邊的 `credential`）；有它時不讀環境變數。The App's config.json; the token is the `credential` next to it, and the environment is not read. |
 | `--url-max-bytes <size>` | — | `media_upload {url}` 的下載上限，例如 `2GiB`（預設 `4GiB`；中樞的上傳上限較低時以中樞為準）。Download limit for links (default 4GiB; the hub's own limit applies when lower). |
 | `--url-timeout <seconds>` | — | 下載一個連結的總時限（預設 1800 秒）。Total time to download one link (default 1800 s). |
@@ -80,7 +81,7 @@ claude mcp add --scope user smartsell -- npx -y smartsell-mcp@latest --hub https
 ## 5. `smartsell` 命令列 The command line
 
 ```bash
-export SMARTSELL_HUB=https://<中樞> SMARTSELL_TOKEN_FILE=~/.smartsell/token
+export SMARTSELL_HUB_URL=https://<中樞> SMARTSELL_TOKEN_FILE=~/.smartsell/token
 npx -y -p smartsell-mcp@latest smartsell overview --json
 ```
 

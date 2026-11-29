@@ -188,6 +188,17 @@ Windows 上 `npx` 要經過 `cmd /c`：把 `npx -y …` 換成 `cmd /c npx -y �
 
 **WorkBuddy**：在「聯結器 → 自定義聯結器 → 新增 MCP」加入一個 stdio 項目，`command` 與 `args` 照 Agent 頁顯示的 JSON 填（下載形式是 `node`，npm 形式是 `npx`，Windows 的 npm 形式是 `cmd`；把「你的使用者名稱」換成你的家目錄），儲存後按「信任」。
 
+### 方式三：WorkBuddy 的 SmartSell 連接器
+
+SmartSell 連接器上架到 WorkBuddy 後，不必下載 relay 或改設定檔：
+
+1. 在網頁 **Agent** 頁按 **建立連線並下載權杖檔**，用文字編輯器打開下載的 `token` 檔，複製整段（以 `ss_command_` 開頭）。
+2. 在 WorkBuddy 的「專家·技能·連接器 → 連接器」找到 **SmartSell**，按「連接」。
+3. 表單裡填 **中樞網址**（`https://<中樞>.ts.net`，Agent 頁上有）與 **Agent 權杖**（剛才複製的內容）。兩個值只存在這台電腦的 WorkBuddy 設定裡。
+4. 第一次連接時 WorkBuddy 會用 npm 下載 SmartSell relay（先試 npmmirror，再試 npmjs），需要網路。
+
+權杖失效或被撤銷時，回到 Agent 頁重新建立一次，把新權杖貼進連接器設定。想讓 AI 助手先替你把文案改成各平台各一版、排程前檢查帳號，可以在「專家」召喚 **Sola（跨平台發文編輯）**。
+
 ![Agent 頁](images/web-agent.png)
 
 ### 確認連上
@@ -196,10 +207,10 @@ Windows 上 `npx` 要經過 `cmd /c`：把 `npx -y …` 換成 `cmd /c npx -y �
 
 ### 沒有 MCP 的工具：`smartsell` 命令列（n8n、Dify、腳本）
 
-n8n 的 Execute Command、shell 腳本這類不能接 MCP 的工具，用 `smartsell` 命令列做同樣的事。它和 relay 用同一個中樞位址與權杖檔（也可以用環境變數 `SMARTSELL_HUB`、`SMARTSELL_TOKEN_FILE`），呼叫的是同一組工具，規則也一樣：
+n8n 的 Execute Command、shell 腳本這類不能接 MCP 的工具，用 `smartsell` 命令列做同樣的事。它和 relay 用同一個中樞位址與權杖檔（也可以用環境變數 `SMARTSELL_HUB_URL`，加上 `SMARTSELL_TOKEN_FILE` 權杖檔或 `SMARTSELL_TOKEN` 權杖本身），呼叫的是同一組工具，規則也一樣：
 
 ```bash
-export SMARTSELL_HUB=https://<中樞> SMARTSELL_TOKEN_FILE=~/.smartsell/token
+export SMARTSELL_HUB_URL=https://<中樞> SMARTSELL_TOKEN_FILE=~/.smartsell/token
 smartsell overview --json                                  # 機器、帳號（channel_id）、時區
 smartsell upload ~/Movies/lure.mp4 --json                  # 也可以是 http(s) 連結；等到 ready 才結束
 smartsell schedule --media <media_id> --channel <channel_id> --when '2026-12-01 09:00' --caption '新路亞實測 🎣' --tags fishing,lure --json
@@ -221,7 +232,9 @@ smartsell schedule --media <media_id> --channel <channel_id> --when '2026-12-01 
 - 「今天有哪些貼文要我處理？」／「昨天發的貼文網址給我。」
 - 「先暫停 Win-C 的所有發文。」
 
-AI 助手會回報每則貼文的當地時間、機器、狀態，發出後附上網址。你沒給文案時，它會先問你要不要不帶文字直接發。影片一律走 API 上傳（分段、校驗、可續傳），不會經過模型。
+AI 助手會回報每則貼文的當地時間、機器、狀態，發出後附上網址。你沒給文案時，它會先問你要不要不帶文字直接發。
+
+**文案長度：**X 一般帳號最多 280 加權字元（中文與表情符號算 2，網址算 23，約 140 個中文字）；TikTok 最多 2,200 字，標籤後面要空一格。太長時 SmartSell 不會幫你截斷，AI 助手會請你給短一點的版本，或為 X 與 TikTok 各寫一段，給你看過再排。你的 X 帳號有 Premium 的話，到帳號頁把「文字上限」改成 X Premium（25,000 字）。影片一律走 API 上傳（分段、校驗、可續傳），不會經過模型。
 
 影片在網路上時，直接給連結也可以（「把 https://…/lure.mp4 明天 9 點發到 X」）：筆電上的 relay 先下載，再照同樣的方式上傳。中樞不會自己去抓網址。連結必須能直接下載到影片或圖片本身；回傳登入頁或錯誤頁時，AI 助手會告訴你。
 
@@ -419,4 +432,6 @@ pnpm --filter @smartsell/connector-desktop build
 node apps/connector-desktop/dist/smartsell-install-skills.mjs /path/to/your-project
 ```
 
-會裝到該專案的 `.claude/skills/` 與 `.agents/skills/`；同名的既有 Skills 會保留。已安裝 Worker 的人也可以直接執行安裝包內的 `resources/app.asar.unpacked/dist/smartsell-install-skills.mjs`（macOS 在 `.app/Contents/Resources`）。
+會裝到該專案的 `.claude/skills/` 與 `.agents/skills/`；同名的既有 Skills 會保留。
+
+**WorkBuddy：**同樣的內容也打包成 WorkBuddy 開放平台的連接器、Skill 與專家（`integrations/workbuddy/`，用 `node scripts/pack-workbuddy.mjs --author-email <發布者信箱>` 產生 `build/workbuddy/*.zip`），由發布者上傳到開放平台審核。說明見 [integrations/workbuddy/README.md](../integrations/workbuddy/README.md)。已安裝 Worker 的人也可以直接執行安裝包內的 `resources/app.asar.unpacked/dist/smartsell-install-skills.mjs`（macOS 在 `.app/Contents/Resources`）。

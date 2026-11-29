@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createHandoffClient, handoffSocketPath } from './handoff.ts';
 import { RelayError, validateHubOrigin } from './hub-connection.ts';
@@ -9,14 +10,21 @@ import { guardSocketTypeOfService } from './socket-guard.ts';
 import type { UrlLimits } from './url-download.ts';
 import { RELAY_VERSION } from './version.ts';
 
-export interface RelaySettings { hubOrigin: string; token: string; dataDir: string; configPath?: string; tokenFile: string; urlLimits: Partial<UrlLimits> }
+export interface RelaySettings { hubOrigin: string; token: string; dataDir: string; configPath?: string; tokenFile?: string; urlLimits: Partial<UrlLimits> }
 
-/** Environment variables read by `smartsell-relay`, `npx smartsell-mcp` and the `smartsell` CLI when no flag or --config gives the value (E52). */
+/**
+ * Environment variables read by `smartsell-relay`, `npx smartsell-mcp` and the `smartsell` CLI when no flag or config.json
+ * gives the value. E53: hosts that hand a connector's settings to a stdio server as environment variables (WorkBuddy's
+ * token form, or an `env` block in any MCP config) set the hub address and the token itself; E52: a token file also works.
+ */
+export const RELAY_ENV = { hub: 'SMARTSELL_HUB_URL', token: 'SMARTSELL_TOKEN' } as const;
+/** E52 names: SMARTSELL_HUB is the same as SMARTSELL_HUB_URL; SMARTSELL_TOKEN_FILE names a file (mode 600) holding the token. */
 export const ENV_HUB = 'SMARTSELL_HUB';
 export const ENV_TOKEN_FILE = 'SMARTSELL_TOKEN_FILE';
+const TOKEN_PATTERN = /^ss_command_[A-Za-z0-9_-]{60,500}$/;
 
-export const CONNECTION_USAGE = `  --hub           SmartSell 中樞位址 SmartSell hub origin, e.g. https://hub.tail1234.ts.net（或環境變數 or env ${ENV_HUB}）
-  --token-file    Agent 連線權杖檔（權限 600）The agent connection token file, mode 0600（或 or env ${ENV_TOKEN_FILE}）
+export const CONNECTION_USAGE = `  --hub           SmartSell 中樞位址 SmartSell hub origin, e.g. https://hub.tail1234.ts.net（或環境變數 or env ${RELAY_ENV.hub}）
+  --token-file    Agent 連線權杖檔（權限 600）The agent connection token file, mode 0600（或 or env ${ENV_TOKEN_FILE}；權杖本身 the token itself: ${RELAY_ENV.token}）
   --config        SmartSell App 寫的 config.json（權杖讀旁邊的 credential）config.json written by the SmartSell app
   --url-max-bytes media_upload {url} 的下載上限 Download limit for links, e.g. 2GiB (default 4GiB)
   --url-timeout   下載連結的總時限（秒）Total download time for a link, in seconds (default 1800)
@@ -90,24 +98,30 @@ async function readRelayFile(path: string, limit: number, secret: boolean, platf
 
 export interface SettingsOptions {
   defaultConfigPath?: string; platform?: NodeJS.Platform;
-  /** SMARTSELL_HUB and SMARTSELL_TOKEN_FILE stand in for --hub and --token-file when neither they nor --config are given. App mode passes none. */
+  /**
+   * The process environment fills what flags and config.json leave out (E52, E53): SMARTSELL_HUB_URL (or SMARTSELL_HUB),
+   * then SMARTSELL_TOKEN_FILE or SMARTSELL_TOKEN. App mode passes none, so only its config.json counts.
+   */
   env?: Record<string, string | undefined>;
+  /** Where a relay started with SMARTSELL_TOKEN keeps its upload state (default ~/.smartsell). */
+  homeDir?: string;
 }
 
 /** Resolve hub origin, token and data directory from the command line (§6.2 relay command line), then the environment (E52). */
-export async function loadRelaySettings(argv: readonly string[], { defaultConfigPath, platform = process.platform, env }: SettingsOptions = {}): Promise<RelaySettings> {
-  return settingsFrom(parseRelayArgs(argv), { defaultConfigPath, platform, env });
+export async function loadRelaySettings(argv: readonly string[], options: SettingsOptions = {}): Promise<RelaySettings> {
+  return settingsFrom(parseRelayArgs(argv), options);
 }
 
-export async function settingsFrom(parsed: ReturnType<typeof parseRelayArgs>, { defaultConfigPath, platform = process.platform, env }: SettingsOptions = {}): Promise<RelaySettings> {
+export async function settingsFrom(parsed: ReturnType<typeof parseRelayArgs>, { defaultConfigPath, platform = process.platform, env, homeDir }: SettingsOptions = {}): Promise<RelaySettings> {
   const args = { ...parsed };
-  if (!args.config && env) {
-    args.hub ??= env[ENV_HUB]?.trim() || undefined;
-    args.tokenFile ??= env[ENV_TOKEN_FILE]?.trim() || undefined;
-    if (args.tokenFile?.startsWith('~/')) args.tokenFile = resolve(env.HOME ?? env.USERPROFILE ?? '', args.tokenFile.slice(2));
-  }
   const configPath = args.config ? resolve(args.config) : !args.hub && defaultConfigPath ? resolve(defaultConfigPath) : undefined;
-  let hub = args.hub;
+  // Flags and config.json win; the environment only fills what they leave out, and never when a config.json is used (E52, E53).
+  const fromEnv = (name: string) => configPath || !env ? undefined : env[name]?.trim() || undefined;
+  const envHub = (fromEnv(RELAY_ENV.hub) ?? fromEnv(ENV_HUB))?.replace(/\/+$/, '').replace(/\/mcp$/, '');
+  const envToken = fromEnv(RELAY_ENV.token);
+  let envTokenFile = fromEnv(ENV_TOKEN_FILE);
+  if (envTokenFile?.startsWith('~/')) envTokenFile = resolve(env?.HOME ?? env?.USERPROFILE ?? homeDir ?? homedir(), envTokenFile.slice(2));
+  let hub = args.hub ?? envHub;
   if (configPath) {
     let parsed: unknown;
     try { parsed = JSON.parse(await readRelayFile(configPath, 64 * 1024, false, platform)); }
@@ -116,15 +130,26 @@ export async function settingsFrom(parsed: ReturnType<typeof parseRelayArgs>, { 
     if (!hub && typeof origin !== 'string') throw new RelayError(`${configPath} has no hub_origin.`, `relay 設定檔缺少中樞位址。請在 SmartSell App 重新連接。`);
     hub ??= origin as string;
   }
-  if (!hub) throw new RelayError(`Pass --config, or --hub with --token-file (or set ${ENV_HUB} and ${ENV_TOKEN_FILE}).\n${USAGE}`,
-    `沒有中樞位址：請加上 --hub https://<中樞> --token-file ~/.smartsell/token，或設定環境變數 ${ENV_HUB} 與 ${ENV_TOKEN_FILE}。`);
+  if (!hub && (envToken || envTokenFile)) {
+    throw new RelayError(`${RELAY_ENV.hub} is missing.`, `缺少 SmartSell 中樞位址（${RELAY_ENV.hub}）。請在連接器設定填入中樞網址，例如 https://<中樞>.ts.net。`);
+  }
+  if (!hub) throw new RelayError(`Pass --config, or --hub with --token-file, or set ${RELAY_ENV.hub} and ${RELAY_ENV.token} (or ${ENV_HUB} and ${ENV_TOKEN_FILE}).\n${USAGE}`,
+    `沒有中樞位址：請加上 --hub https://<中樞> --token-file ~/.smartsell/token，或設定環境變數 ${RELAY_ENV.hub} 與 ${RELAY_ENV.token}。`);
   // Refuse to start for anything but https or loopback http (§6.2).
   const hubOrigin = validateHubOrigin(hub);
-  const tokenFile = args.tokenFile ? resolve(args.tokenFile) : configPath ? resolve(dirname(configPath), 'credential') : undefined;
-  if (!tokenFile) throw new RelayError(`--hub needs --token-file (or ${ENV_TOKEN_FILE}).\n${USAGE}`, `請加上 --token-file ~/.smartsell/token（或設定環境變數 ${ENV_TOKEN_FILE}）。`);
-  const token = (await readRelayFile(tokenFile, 1024, true, platform)).trim();
-  if (!/^ss_command_[A-Za-z0-9_-]{60,500}$/.test(token)) throw new RelayError(`${tokenFile} does not hold a SmartSell agent token.`, `憑證檔格式錯誤。請在 SmartSell 重新建立連線。`);
   const urlLimits: Partial<UrlLimits> = { ...(args.urlMaxBytes && { maxBytes: args.urlMaxBytes }), ...(args.urlTimeoutMs && { timeoutMs: args.urlTimeoutMs }) };
+  const named = args.tokenFile ?? envTokenFile;
+  const tokenFile = named ? resolve(named) : configPath ? resolve(dirname(configPath), 'credential') : undefined;
+  if (!tokenFile && envToken) {
+    if (!TOKEN_PATTERN.test(envToken)) {
+      throw new RelayError(`${RELAY_ENV.token} does not hold a SmartSell agent token.`, `${RELAY_ENV.token} 不是 SmartSell 的 Agent 權杖（應以 ss_command_ 開頭）。請在網頁 Agent 頁重新「建立連線並下載權杖檔」，把檔案內容整段貼到連接器設定。`);
+    }
+    return { hubOrigin, token: envToken, dataDir: join(homeDir ?? homedir(), '.smartsell'), urlLimits };
+  }
+  if (!tokenFile) throw new RelayError(`--hub needs --token-file (or ${ENV_TOKEN_FILE}), or set ${RELAY_ENV.token}.\n${USAGE}`,
+    `缺少 Agent 權杖：請加上 --token-file ~/.smartsell/token，或在連接器設定填入 ${RELAY_ENV.token}。`);
+  const token = (await readRelayFile(tokenFile, 1024, true, platform)).trim();
+  if (!TOKEN_PATTERN.test(token)) throw new RelayError(`${tokenFile} does not hold a SmartSell agent token.`, `憑證檔格式錯誤。請在 SmartSell 重新建立連線。`);
   return { hubOrigin, token, tokenFile, configPath, dataDir: dirname(configPath ?? tokenFile), urlLimits };
 }
 

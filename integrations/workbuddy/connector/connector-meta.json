@@ -1,0 +1,23 @@
+{
+  "name": "SmartSell",
+  "name_zh": "SmartSell 社群發文",
+  "name_en": "SmartSell",
+  "description": "Schedule one video to your own X and TikTok accounts, posted by your own computers, and check every post's result.",
+  "description_zh": "一句話把影片排程到你自己的 X 與 TikTok 帳號，由你自己的電腦發出，並查回每則貼文的狀態與網址。",
+  "description_en": "Schedule one video to your own X and TikTok accounts, posted by your own computers, and check every post's result.",
+  "source": "smartsell",
+  "type": "mcp",
+  "auth_mode": "token",
+  "version": "1.0.0",
+  "minWorkbuddyVersion": "5.0.0",
+  "examples_zh": [
+    "把 ~/Movies/lure.mp4 明天早上 9:00 發到 X 和 TikTok，文案：「新路亞實測 🎣」",
+    "今天有哪些貼文要我處理？",
+    "明天 9 點那則改到 10:30"
+  ],
+  "examples_en": [
+    "Post ~/Movies/lure.mp4 to X and TikTok tomorrow at 9:00 with the caption \"New lure test 🎣\"",
+    "Which posts need me today?",
+    "Move tomorrow's 9:00 post to 10:30"
+  ]
+}

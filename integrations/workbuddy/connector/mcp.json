@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "smartsell": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "smartsell-mcp@latest"],
+      "env": {
+        "SMARTSELL_HUB_URL": "${SMARTSELL_HUB_URL}",
+        "SMARTSELL_TOKEN": "${SMARTSELL_TOKEN}"
+      },
+      "runtime": { "type": "node", "version": ">=20.0.0" },
+      "npmRegistries": ["https://registry.npmmirror.com", "https://registry.npmjs.org"],
+      "timeout": 60000
+    }
+  }
+}

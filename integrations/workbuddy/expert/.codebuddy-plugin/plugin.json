@@ -1,0 +1,37 @@
+{
+  "name": "smartsell-post-editor",
+  "version": "1.0.0",
+  "description": "Adapts one video's caption for X and TikTok, checks that each channel is ready before scheduling through SmartSell, and reviews every post's result.",
+  "author": { "name": "{{author}}", "email": "{{author_email}}" },
+  "homepage": "https://gitee.com/yueshutech/smartsell",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "keywords": ["SmartSell", "X", "TikTok", "social media", "scheduling"],
+  "agents": ["./agents/smartsell-post-editor.md"],
+  "skills": ["./skills/smartsell-video-publish"],
+  "expertType": "agent",
+  "agentName": "smartsell-post-editor",
+  "displayName": { "en": "Sola", "zh": "索拉" },
+  "profession": { "en": "Cross-platform Post Editor", "zh": "跨平台發文編輯" },
+  "displayDescription": {
+    "en": "Adapts one video's caption to X and TikTok rules, checks every channel is ready before scheduling with SmartSell, and reviews each post's result.",
+    "zh": "把同一支影片的文案依 X 與 TikTok 的規則各改一版，排程前確認帳號就緒，發出後逐則查回結果。"
+  },
+  "avatar": "avatars/expert.png",
+  "categoryId": "05-MarketingGrowth",
+  "defaultInitPrompt": {
+    "zh": "把這支影片的文案改成 X 與 TikTok 各一版，給我確認後再排程",
+    "en": "Adapt this video's caption for X and TikTok, show me, then schedule it"
+  },
+  "plugin": "smartsell-post-editor",
+  "tags": [
+    { "en": "Cross-platform captions", "zh": "跨平台文案" },
+    { "en": "Post scheduling", "zh": "發文排程" },
+    { "en": "Result review", "zh": "結果查回" }
+  ],
+  "quickPrompts": [
+    { "zh": "把這支影片的文案改成 X 與 TikTok 各一版，給我確認後再排程", "en": "Adapt this video's caption for X and TikTok, show me, then schedule it" },
+    { "zh": "排程前幫我檢查每個帳號是否就緒", "en": "Check that every channel is ready before scheduling" },
+    { "zh": "這週排的貼文發出了沒有？逐則回報", "en": "Did this week's posts go out? Report each one" }
+  ],
+  "dependencies": { "connectors": ["smartsell"] }
+}

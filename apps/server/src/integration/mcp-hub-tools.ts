@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { Problem, type Context, type Data, type Input, type WorkerJobRecord } from '@smartsell/contracts';
+import { CAPTION_RULES_SHORT, Problem, type Context, type Data, type Input, type WorkerJobRecord } from '@smartsell/contracts';
 import type { McpInvocation, McpPrincipal, McpToolDefinition } from '../extensions/mcp.js';
 import { checkView } from '../modules/posting/check.js';
 import { TARGET } from '../modules/posting/model.js';
@@ -31,8 +31,11 @@ const descriptions: Record<HubToolName, string> = {
     + '"uploading" and "processing" can be scheduled.',
   post_schedule: "Schedule one post to one or more channels in ONE call. Times are local wall-clock in `timezone` (default: the workspace time zone). Each channel gets its own post_id. Never invent captions. "
     + 'If the owner gave no caption or hashtags, ask once whether to post without text; send no_caption: true only after the owner said so. '
-    + "The owner's channel settings decide approval and which machine posts. Afterwards report each post's local time, machine, status and web_url.",
-  post_update: 'Change one post: action "reschedule" (when, timezone), "cancel" (reason) or "edit_caption" (caption). Published or cancelled posts are final; a post whose result is unknown must be confirmed by the owner first. A post the owner rejected is submitted again only when you reschedule or edit it.',
+    + "The owner's channel settings decide approval and which machine posts. Afterwards report each post's local time, machine, status and web_url. "
+    // E53: the per-platform caption rules, where the model writes the captions (WorkBuddy drops the server instructions, E48).
+    + CAPTION_RULES_SHORT,
+  post_update: 'Change one post: action "reschedule" (when, timezone), "cancel" (reason) or "edit_caption" (caption). Published or cancelled posts are final; a post whose result is unknown must be confirmed by the owner first. A post the owner rejected is submitted again only when you reschedule or edit it. '
+    + 'edit_caption checks the same caption limits as post_schedule (CAPTION_TOO_LONG).',
   posts_list: 'List posts by local date (default: today to 7 days ahead, workspace time zone), status, channel or machine.',
   post_get: 'Read one post: status, local time, machine, approval and deadline, owner action, media upload state, caption, task timeline and result URL.',
   task_get: 'Read one task (a publish job or a login check) by task_id: status, machine, time window, blocker, result and timeline.',

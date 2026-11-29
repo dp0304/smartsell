@@ -1,5 +1,5 @@
 export { runRelay, type RunRelayOptions } from './relay.ts';
-export { relayMain, loadRelaySettings, parseRelayArgs, parseByteSize, ENV_HUB, ENV_TOKEN_FILE, type RelayMainOptions, type RelaySettings } from './cli.ts';
+export { relayMain, loadRelaySettings, parseRelayArgs, parseByteSize, RELAY_ENV, ENV_HUB, ENV_TOKEN_FILE, type RelayMainOptions, type RelaySettings } from './cli.ts';
 export { continueUpload, driveUpload, type ContinueUploadOptions, type RunOutcome } from './continue-upload.ts';
 export { createHandoffClient, createHandoffServer, handoffSocketPath, isHandoffMessage, type HandoffClient, type HandoffMessage, type HandoffReply } from './handoff.ts';
 export { createMediaUploadHandler, parseMediaUploadArgs, RELAY_FIELDS, type MediaUploadOutput, type MediaDownloadingOutput } from './media-upload.ts';

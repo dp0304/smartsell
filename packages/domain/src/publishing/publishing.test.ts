@@ -267,6 +267,15 @@ test('X captions use the weighted length: CJK counts 2 and each URL 23, with cap
   assert.equal(caption('中'.repeat(141)), undefined, 'X Premium raises the limit through caption_limit');
 });
 
+test('E53: TikTok captions count UTF-16 code units like the driver (an emoji is 2), and caption_limit cannot lift 2,200', () => {
+  const { ctx, revision, settings, keys } = channelFixture('tiktok');
+  const caption = (text: string) => { ctx.update('content_revision', revision.id, { rendered: { text } }); return keys().caption_rules; };
+  assert.equal(caption('🎣'.repeat(1100)), undefined, '1,100 emoji are exactly 2,200 UTF-16 units');
+  assert.equal(caption('🎣'.repeat(1101)), 'blocker');
+  ctx.update('channel_settings', settings.id, { caption_limit: 25_000 });
+  assert.equal(caption('中'.repeat(2201)), 'blocker', 'TikTok refuses anything longer than 2,200');
+});
+
 test('an empty caption is allowed for video posts and a non-driver platform falls back to the owner', () => {
   const { ctx, revision, keys, target } = channelFixture('youtube');
   ctx.update('content_revision', revision.id, { rendered: { text: '' } });

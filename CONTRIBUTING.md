@@ -30,6 +30,7 @@ pnpm dev                        # API 127.0.0.1:3401，Web 127.0.0.1:5173
 | `pnpm test -- <路徑片段>` | 只跑相關的測試；不帶參數跑全部（Node Test Runner、Vitest 與 Playwright 自動分流） |
 | `pnpm build` | 完整型別檢查後建置各 workspace，Web 產物在 `apps/web/dist` |
 | `node scripts/requirements.mjs --write` | 新增或改名測試檔後，重新產生需求追溯矩陣 |
+| `node scripts/pack-workbuddy.mjs --author-email <信箱>` | 檢查並打包 WorkBuddy 的連接器、Skill 與專家，寫到 `build/workbuddy/`（[說明](integrations/workbuddy/README.md)） |
 | `pnpm verify` | 和 CI 相同：需求檢查、建置、全部測試 |
 
 - 設計以 [`docs/restructure/phase1-design.md`](docs/restructure/phase1-design.md) 為準；改變行為時一併更新設計文件（附錄 E 記錄決定）。
