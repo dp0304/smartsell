@@ -408,7 +408,8 @@ test('Channel page: the channel time zone is picked on the page and saved with t
   await expect(zone).toHaveValue(before.settings.timezone);
   await zone.selectOption('Asia/Taipei');
   const saved = responseFor(page, 'PATCH', `${ws.root}/hub/channels/${channelId}/settings`);
-  await main.getByRole('button', { name: '儲存', exact: true }).click();
+  // The channel settings form's own Save (E56 adds a second form, 留言與回覆, with its own Save button).
+  await zone.locator('xpath=ancestor::form[1]').getByRole('button', { name: '儲存', exact: true }).click();
   const response = await saved;
   expect(response.status(), await response.text()).toBe(200);
   expect(response.request().postDataJSON()).toMatchObject({ timezone: 'Asia/Taipei' });
