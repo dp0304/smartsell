@@ -97,6 +97,31 @@ function boundedTrace(value: unknown): Data[] {
   return out;
 }
 
+/** E51 dry_run_diagnostics: only the known fields, each checked and clipped (it lives on the job row). */
+export function boundedDiagnostics(value: unknown): Data | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const input = value as Data;
+  const out: Data = {};
+  const caption = input.caption as Data | undefined;
+  if (caption && typeof caption === 'object' && !Array.isArray(caption)) {
+    out.caption = { expected: clip(caption.expected, 300) ?? '', readback: typeof caption.readback === 'string' ? caption.readback.slice(0, 300) : null,
+      matches: caption.matches === true };
+  }
+  const discard = input.discard as Data | undefined;
+  if (discard && typeof discard === 'object' && !Array.isArray(discard)) {
+    const shot = typeof discard.evidence_sha256 === 'string' && /^[a-f0-9]{64}$/.test(discard.evidence_sha256) ? discard.evidence_sha256 : null;
+    out.discard = { confirmed: discard.confirmed === true, marker_visible: typeof discard.marker_visible === 'boolean' ? discard.marker_visible : null,
+      media_attached: discard.media_attached === true, evidence_sha256: shot };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** E51: what a stopped or failed dry run saw, for live-check (never for a real post). */
+const dryRunSeen = (job: Row, data: Data): Data => job.dry_run !== true ? {} : {
+  ...(Array.isArray(data.trace) && { driver_trace: boundedTrace(data.trace) }),
+  ...(data.diagnostics !== undefined && { dry_run_diagnostics: boundedDiagnostics(data.diagnostics) }),
+};
+
 /** The result fields a fact may write, each checked and bounded. */
 function resultFields(ctx: Context, job: Row, data: Data) {
   const link = resultUrl(ctx, job, data.url);
@@ -479,7 +504,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
         setJob(ctx, job, { status: 'failed', finished_at: ctx.now, blocker: { ...blocker, phase: 'prepare' }, failure: { code: blocker.code, message: null } });
         return { code: blocker.code, stage: data.stage ?? null, check_ended: true };
       }
-      setJob(ctx, job, { status: 'needs_owner', blocker: { ...blocker, phase: 'prepare' } });
+      setJob(ctx, job, { status: 'needs_owner', blocker: { ...blocker, phase: 'prepare' }, ...dryRunSeen(job, data) });
       return { code: blocker.code, stage: data.stage ?? null };
     }
     case 'started': {
@@ -532,7 +557,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
       if (![...LIVE_PRE_RUN, 'running'].includes(status)) return { applied: false, code: blocker.code };
       const session = sessionStatusFor(blocker.code);
       if (session) updateSession(ctx, job, session);
-      setJob(ctx, job, { status: 'needs_owner', blocker });
+      setJob(ctx, job, { status: 'needs_owner', blocker, ...dryRunSeen(job, data) });
       return { code: blocker.code, phase: blocker.phase };
     }
     case 'failed': {
@@ -542,7 +567,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
         setJob(ctx, job, { status: 'outcome_unknown', blocker: fullBlocker(ctx, job, { code: 'platform_error', phase: 'after_submit', message: clip(data.message, 500) ?? '', at: ctx.now }) });
         return { code, conservative: 'outcome_unknown' };
       }
-      setJob(ctx, job, { status: 'failed', finished_at: ctx.now, failure: { code, message: str(data.message)?.slice(0, 500) ?? null },
+      setJob(ctx, job, { status: 'failed', finished_at: ctx.now, failure: { code, message: str(data.message)?.slice(0, 500) ?? null }, ...dryRunSeen(job, data),
         ...(code === 'media_hash_mismatch' || code === 'upload_rejected' || code === 'caption_rejected'
           ? { blocker: fullBlocker(ctx, job, { code: code as BlockerCode, phase: 'before_submit', message: clip(data.message, 500) ?? '', at: ctx.now, evidence_sha256: shaList(data.evidence_sha256) }) } : {}) });
       return { code };
@@ -556,7 +581,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
     case 'dry_run_done': {
       if (job.dry_run !== true || status === 'succeeded') return { applied: false };
       const trace = boundedTrace(data.trace);
-      setJob(ctx, job, { status: 'succeeded', finished_at: ctx.now, driver_trace: trace,
+      setJob(ctx, job, { status: 'succeeded', finished_at: ctx.now, driver_trace: trace, dry_run_diagnostics: boundedDiagnostics(data.diagnostics),
         result: { url: null, external_post_id: null, published_at: null, evidence_sha256: shaList(data.evidence_sha256), late_by_sec: 0, dry_run: true } });
       return { steps: trace.length };
     }
@@ -676,7 +701,7 @@ function differentPost(ctx: Context, job: Row, data: Data): Data {
 }
 
 const summarize = (data: Data): Data => {
-  const { trace: _trace, ...rest } = data as Data & { trace?: unknown };
+  const { trace: _trace, diagnostics: _diagnostics, ...rest } = data as Data & { trace?: unknown; diagnostics?: unknown };
   return rest;
 };
 

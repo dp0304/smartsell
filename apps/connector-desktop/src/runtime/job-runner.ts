@@ -17,6 +17,7 @@ import { isLocalFinal, isPreRun, type JobStore, type LocalJob, type LocalState }
 import { MediaHashMismatch, MediaUnavailable, type MediaCache } from './media-cache.ts';
 import { ProfileError, type ProfileLease, type Profiles } from './profiles.ts';
 import { HubError } from './protocol.ts';
+import { dryRunBlocker } from '../drivers/dry-run-checks.ts';
 import { blockerMessage, channelLabel, localTime, missedMessage, ownChromeMessage } from '../drivers/messages.ts';
 import type { DriverRegistry } from '../drivers/registry.ts';
 import type { SelectorStore } from '../drivers/selectors.ts';
@@ -371,7 +372,8 @@ export class JobRunner {
    * Records a blocker once per (code, stage): local state first, then the report
    * (prepare_blocked for prepare stages, blocked otherwise), then the local alert.
    */
-  #raise(id: string, driverBlocker: DriverBlocker, stage: 'preflight' | 'final' | 'before_submit', options: { alert?: boolean; keepState?: boolean } = {}) {
+  #raise(id: string, driverBlocker: DriverBlocker, stage: 'preflight' | 'final' | 'before_submit',
+    options: { alert?: boolean; keepState?: boolean; dryRunReport?: Pick<Extract<JobReportData, { event: 'blocked' }>, 'trace' | 'diagnostics'> } = {}) {
     const job = this.#store.get(id)!;
     if (job.blocker?.code === driverBlocker.code && job.blocker_stage === stage) return job.blocker;
     const blocker = this.#fullBlocker(job, { ...driverBlocker, phase: stage === 'before_submit' ? 'before_submit' : 'prepare' });
@@ -380,8 +382,8 @@ export class JobRunner {
       if (!options.keepState) value.state = 'blocked';
     });
     if (driverBlocker.code === 'driver_outdated') this.#deps.drivers.markOutdated(job.claimed.payload.provider as 'x' | 'tiktok', driverBlocker.step);
-    if (stage === 'before_submit') this.#report(id, 'blocked', { event: 'blocked', blocker: this.#deviceBlocker(blocker) });
-    else this.#report(id, 'prepare_blocked', { event: 'prepare_blocked', stage, blocker: this.#deviceBlocker(blocker) });
+    if (stage === 'before_submit') this.#report(id, 'blocked', { event: 'blocked', blocker: this.#deviceBlocker(blocker), ...options.dryRunReport });
+    else this.#report(id, 'prepare_blocked', { event: 'prepare_blocked', stage, blocker: this.#deviceBlocker(blocker), ...(options.dryRunReport?.trace && { trace: options.dryRunReport.trace }) });
     if (options.alert !== false) {
       this.#deps.events.emit('local_alert', {
         kind: blocker.code === 'owner_click_required' ? 'owner_click' : 'blocker',
@@ -459,6 +461,7 @@ export class JobRunner {
       mediaPaths: this.#mediaPaths(job),
       blockerPollMs: this.#deps.settings.blockerPollMs,
       trace: [],
+      diagnostics: {},
       messages: this.#messages(job),
     };
     try { return await fn({ ctx, driver, lease }); }
@@ -597,7 +600,7 @@ export class JobRunner {
             }
           } else result = await driver.prepare(ctx, current.claimed);
           if (result.ok) return result;
-          this.#raise(id, result.blocker, stage);
+          this.#raise(id, result.blocker, stage, current.claimed.dry_run ? { dryRunReport: { trace: ctx.trace } } : {});
           if (!OBSERVE_CODES.includes(result.blocker.code)) return result;
           // Read-only observation of the same tab until cleared or not_after (§5.9). No reload, no navigation.
           lease.pin(true);
@@ -755,11 +758,13 @@ export class JobRunner {
     this.#report(id, 'started', { event: 'started', go: goSource, mode });
     const dryRun = job.claimed.dry_run || !!this.#deps.settings.localDryRun;
     let trace: DriverContext['trace'] = [];
+    let diagnostics: DriverContext['diagnostics'] = {};
     let outcome: PublishOutcome | { kind: 'error'; error: unknown };
     let ownerLease: ProfileLease | undefined;
     try {
       outcome = await this.#session(job, async ({ ctx, driver, lease }) => {
         trace = ctx.trace;
+        diagnostics = ctx.diagnostics;
         ownerLease = lease;
         return driver.publish(ctx, job.claimed, {
           dryRun, mode,
@@ -807,7 +812,7 @@ export class JobRunner {
       }
       case 'dry_run_done':
         if (job.claimed.dry_run) {
-          this.#finish(id, 'done', 'dry_run', { event: 'dry_run_done', evidence_sha256: outcome.evidence_sha256, trace });
+          this.#finish(id, 'done', 'dry_run', { event: 'dry_run_done', evidence_sha256: outcome.evidence_sha256, trace, diagnostics });
         } else {
           // Local --dry-run against a real job: explicitly not posted, and the job ends here locally.
           this.#raise(id, { code: 'owner_stopped', phase: 'before_submit', message: `${this.#deps.settings.machineName} 以本機試跑模式執行，沒有按發布。` }, 'before_submit');
@@ -818,10 +823,11 @@ export class JobRunner {
         this.#finish(id, 'released', 'revoked', { event: 'released' });
         return;
       case 'failed':
-        this.#finish(id, 'failed', outcome.code, { event: 'failed', code: outcome.code, message: outcome.message, evidence_sha256: outcome.evidence_sha256 });
+        this.#finish(id, 'failed', outcome.code, { event: 'failed', code: outcome.code, message: outcome.message, evidence_sha256: outcome.evidence_sha256,
+          ...(job.claimed.dry_run && { trace, diagnostics }) });
         return;
       case 'blocked': {
-        const blocker = outcome.blocker;
+        const blocker = job.claimed.dry_run ? dryRunBlocker(outcome.blocker, this.#messages(current)) : outcome.blocker;
         if (blocker.phase === 'after_submit' || clicked) {
           // The owner finishes or checks this post in this very window (TikTok: the video is uploaded, the owner clicks
           // Post; X: the error page). Keep that Chrome open past the idle close until the next job takes the profile.
@@ -833,7 +839,8 @@ export class JobRunner {
         if ((blocker.code === 'owner_click_required' || blocker.code === 'caption_rejected') && this.#now() >= notAfter) {
           return this.#missed({ ...current, blocker: current.blocker ?? this.#fullBlocker(current, blocker) });
         }
-        this.#raise(id, blocker, 'before_submit');
+        // E51: a dry run that stopped also says how far it got (trace) and what it read back, for pnpm live-check.
+        this.#raise(id, blocker, 'before_submit', job.claimed.dry_run ? { dryRunReport: { trace, diagnostics } } : {});
         if (OBSERVE_CODES.includes(blocker.code)) {
           // Observe the same tab read-only, outside the publish lock, then try again within the window.
           try {

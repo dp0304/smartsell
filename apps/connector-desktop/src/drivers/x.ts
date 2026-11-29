@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import type { ClaimedJob, PublishPostPayload, XDefaults } from '../runtime/contracts.ts';
 import { NodeNotClickable } from './cdp-page.ts';
 import { detectX, observeUntilCleared, toBlocker, type Detection } from './detect.ts';
+import { confirmDiscarded, noteCaption, readStepText } from './dry-run-checks.ts';
 import { findStep, pathOf, patternOf } from './selectors.ts';
 import { checkAbort, enabled, insertLines, normalize, parseJson, pollUntil, READBACK_CLICK_SKEW_MS, record, waitStep } from './steps.ts';
 import type { DriverBlocker, DriverContext, LoginState, NodeRef, PrepareResult, PublishDriver, PublishOptions, PublishOutcome, ReadBackHint, ReadBackResult, ResponseWatcher } from './types.ts';
@@ -376,6 +377,7 @@ export class XDriver implements PublishDriver {
           accepted = await this.#readText(ctx) === expected;
         }
       }
+      if (opts.dryRun) noteCaption(ctx, expected, expected ? await readStepText(ctx, 'x', 'x.textbox') : '');
       // E40: before the owner is handed the page (caption_rejected) and before any click, like every other option.
       if (!await this.#replySettings(ctx, payload.options.x?.reply_settings ?? 'everyone')) {
         return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.reply_settings', 'before_submit') };
@@ -384,13 +386,13 @@ export class XDriver implements PublishDriver {
       if (!accepted || (expected && !button)) {
         // The page stays filled; the owner checks it and clicks Post (assist).
         const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit');
-        if (opts.dryRun) { await this.#discard(ctx); return { kind: 'blocked', blocker }; }
+        if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'x', { caption: expected, mediaStep: 'x.attached' }); return { kind: 'blocked', blocker }; }
         return await this.#ownerWait(ctx, opts, blocker, creates, handle);
       }
       if (!button) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.post_button', 'before_submit') };
 
       const before = await ctx.evidence('before_submit');
-      if (opts.dryRun) { await this.#discard(ctx); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
+      if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'x', { caption: expected, mediaStep: 'x.attached' }); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
       if (opts.mode === 'assist') {
         return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit'), creates, handle);
       }

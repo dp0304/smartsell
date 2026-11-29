@@ -4,6 +4,7 @@ import { alertHandleChanged } from '../alerts/index.js';
 import { ATTEMPT, endAttempt } from '../execution/service.js';
 import { resubmitIfWaiting, updateTarget } from '../planning/index.js';
 import { createDryRunJob, refreshPendingMedia } from './dispatch.js';
+import { dryRunReportOperation } from './dry-run-report.js';
 import './engine.js';
 import { JOB, addEvent, bumpSyncGeneration, latestJobForTarget, locate, machineName, now, setJob, str, time } from './model.js';
 import { retireMachine, retireOperation } from './retire.js';
@@ -181,6 +182,8 @@ export const operations: Operation[] = [
     summary: 'Run the Worker up to the Post button without posting (person only)', run: dryRun },
   // E41 (COH-3): the web's machine page 「撤銷這台機器」.
   { ...retireOperation, roles: ADMIN, run: (ctx, { params, body }) => retireMachine(ctx, params.id!, body) },
+  // E51: what one dry run saw (pnpm live-check). Read-only.
+  dryRunReportOperation,
 ];
 
 /** §5.2: media that finished uploading clears media_pending on the jobs waiting for it. */

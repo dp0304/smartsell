@@ -1,6 +1,6 @@
 // Driver interface (§8.6). A driver may click the Post button at most once per
 // publish() call, and only after onBeforeClick() resolved true (§5.11 rule 4).
-import type { BlockerCode, ClaimedJob, DriverTraceStep, LoginState as HubLoginState } from '../runtime/contracts.ts';
+import type { BlockerCode, ClaimedJob, DriverTraceStep, DryRunDiagnostics, LoginState as HubLoginState } from '../runtime/contracts.ts';
 import type { SelectorTable } from './selectors.ts';
 
 export type DriverProvider = 'x' | 'tiktok';
@@ -60,6 +60,8 @@ export interface DriverContext {
   blockerPollMs: number;
   /** Step timings and which selector matched (§8.11 driver_trace). */
   trace: DriverTraceStep[];
+  /** E51: caption read back and discard check of a dry run (dry-run-checks.ts); absent outside the job runner. */
+  diagnostics?: DryRunDiagnostics;
   /** Wait for the first page state (30 s in production; tests may shorten it). */
   readyTimeoutMs?: number;
   /** zh-Hant message context (§8.10): machine name, channel label and deadline. */

@@ -184,16 +184,16 @@ export type JobReportEvent = 'prepared' | 'prepare_blocked' | 'started' | 'submi
 export type DeviceBlocker = Omit<Blocker, 'machine_id' | 'machine_name' | 'social_account_id' | 'channel_label' | 'resumable_by'>;
 export type JobReportData =
   | { event: 'prepared'; stage: 'preflight' | 'final'; login: 'verified'; identity: string; handle: string | null; media_ok: true; driver: { provider: string; version: string } }
-  | { event: 'prepare_blocked'; stage: 'preflight' | 'final'; blocker: DeviceBlocker }
-  | { event: 'blocked'; blocker: DeviceBlocker }
+  | { event: 'prepare_blocked'; stage: 'preflight' | 'final'; blocker: DeviceBlocker; trace?: DriverTraceStep[] }
+  | { event: 'blocked'; blocker: DeviceBlocker; trace?: DriverTraceStep[]; diagnostics?: DryRunDiagnostics }
   | { event: 'started'; go: 'hub' | 'offline'; mode: 'auto' | 'assist' }
   | { event: 'submitting' }
   | { event: 'submitted'; toast_url?: string }
   | { event: 'readback_pending'; attempt: number; next_at: string }
   | { event: 'result'; url: string | null; external_post_id: string | null; published_at: string | null; evidence_sha256: string[]; submitted_by: 'auto' | 'owner'; go: 'hub' | 'offline' }
-  | { event: 'failed'; code: 'media_hash_mismatch' | 'upload_rejected' | 'caption_rejected'; message: string; evidence_sha256?: string[] }
+  | { event: 'failed'; code: 'media_hash_mismatch' | 'upload_rejected' | 'caption_rejected'; message: string; evidence_sha256?: string[]; trace?: DriverTraceStep[]; diagnostics?: DryRunDiagnostics }
   | { event: 'missed'; reason: 'late' | 'machine_was_off' | 'owner_not_clicked' | 'prepare_blocked' | 'chrome_unavailable' | 'paused' }
-  | { event: 'dry_run_done'; evidence_sha256: string[]; trace: DriverTraceStep[] }
+  | { event: 'dry_run_done'; evidence_sha256: string[]; trace: DriverTraceStep[]; diagnostics?: DryRunDiagnostics }
   | { event: 'outcome_unknown'; reason: string; evidence_sha256: string[] }
   | { event: 'released' }
   | { event: 'login_state'; state: Exclude<LoginState, 'unknown' | 'checking'>; identity: string | null; handle: string | null; evidence_sha256: string[] };
@@ -211,6 +211,15 @@ export interface Presence {
   clock_offset_ms: number | null; outbox_depth: number; posture: DevicePosture | null; applied_sync_generation: number;
 }
 export interface DriverTraceStep { step: string; ms: number; matched: 'primary' | 'fallback' | 'none' }
+/**
+ * E51: what a dry run saw besides the step trace (live-check evidence). Reported with dry_run_done, and with blocked/failed
+ * of a dry run; never with a real post. `caption.readback` is the composer text read back after typing (clipped);
+ * `discard` is the check after the draft was thrown away: the caption marker no longer visible and no media attached.
+ */
+export interface DryRunDiagnostics {
+  caption?: { expected: string; readback: string | null; matches: boolean };
+  discard?: { confirmed: boolean; marker_visible: boolean | null; media_attached: boolean; evidence_sha256: string | null };
+}
 
 // ---------- Owner alerts (S10, §5.9) ----------
 export type OwnerAlertKind = 'worker_blocker' | 'missed' | 'unknown' | 'late_fact_after_release' | 'approval_due' | 'click_post_soon'

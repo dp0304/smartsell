@@ -107,12 +107,19 @@ export function jobZone(ctx: Context, job: Row): string {
   return str(settings?.timezone) ?? str((job.payload as Data | undefined)?.timezone) ?? 'UTC';
 }
 
+/** E51: a dry run never clicks Post and discards its draft, so these codes' usual copy (about a real post) would mislead. */
+export const DRY_RUN_BLOCKER_COPY: Partial<Record<BlockerCode, string>> = {
+  caption_rejected: '試跑時 {channel} 的文字框沒有接受程式輸入的文案；草稿已捨棄，沒有發出。請把試跑紀錄（截圖與步驟）交給開發端。',
+  platform_error: '試跑時 {channel} 顯示錯誤頁面，停在 {machine}，沒有發出（試跑不會按「發布」）。請到 {machine} 查看平台訊息。',
+};
+
 /** §5.9: every blocker names the machine and the account and carries an owner sentence (Appendix C.2). */
 export function fullBlocker(ctx: Context, job: Row, input: Partial<DeviceBlocker> & { code: BlockerCode; phase: Blocker['phase'] }): Blocker {
   const machine = machineName(ctx, job.device_id);
   const channel = channelName(ctx, job.social_account_id);
   const deadline = localClock(job.not_after, jobZone(ctx, job));
-  const template = Object.hasOwn(BLOCKER_COPY, input.code) ? BLOCKER_COPY[input.code] : undefined;
+  const dryRunCopy = job.dry_run === true && input.phase !== 'after_submit' ? DRY_RUN_BLOCKER_COPY[input.code] : undefined;
+  const template = dryRunCopy ?? (Object.hasOwn(BLOCKER_COPY, input.code) ? BLOCKER_COPY[input.code] : undefined);
   const owner = OWNER_RESUME_BLOCKERS.includes(input.code);
   const resumable: Blocker['resumable_by'] = input.code === 'result_conflict' || input.phase === 'after_submit' ? 'none' : owner ? 'owner' : 'auto';
   // The Worker's `message` is the platform's own text; the owner sentence is the template filled with it once (U7). The raw
