@@ -143,6 +143,8 @@ export const HUMAN_ONLY: ReadonlySet<string> = new Set([
   'hub_channels_bind_machine', 'hub_channels_dry_run', 'hub_machines_update', 'hub_machines_resume', 'hub_machines_retire', 'hub_machines_remote_control',
   'hub_posts_confirm_result', 'hub_posts_mark_not_published', 'hub_posts_retry', 'hub_jobs_resume', 'hub_jobs_force_release',
   'hub_alerts_update_channels', 'hub_alerts_test',
+  // E55: the owner's per-channel switch for reading post metrics.
+  'hub_channels_metrics',
 ]);
 /** Endpoints that both release and stop: an Agent may send only the stop (design 4.3: Agent 可以「停」…不能「解除」). */
 export const AGENT_STOP_ONLY: Readonly<Record<string, (body: Data) => boolean>> = {

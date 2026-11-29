@@ -1,6 +1,6 @@
 {
   "schema": "smartsell.driver-selectors.v1",
-  "version": "2026.11.3",
+  "version": "2026.11.4",
   "x": {
     "steps": {
       "x.ready": {
@@ -50,7 +50,16 @@
       "x.tweet_pinned": { "primary": [{ "css": "[data-testid=\"socialContext\"]", "text": "Pinned|已置顶|已置頂" }], "fallback": [] },
       "x.tweet_author": { "primary": [{ "css": "[data-testid=\"User-Name\"]" }], "fallback": [] },
       "x.login_button": { "primary": [{ "css": "[data-testid=\"loginButton\"]" }], "fallback": [] },
-      "x.arkose": { "primary": [{ "css": "[id*=\"arkose\" i]", "hidden": "allow" }], "fallback": [] }
+      "x.arkose": { "primary": [{ "css": "[id*=\"arkose\" i]", "hidden": "allow" }], "fallback": [] },
+      "x.metric_group": {
+        "primary": [{ "css": "[role=\"group\"][aria-label]", "attr": "aria-label" }],
+        "fallback": [{ "css": "div[role=\"group\"]", "attr": "aria-label" }]
+      },
+      "x.metric_reply": { "primary": [{ "css": "[data-testid=\"reply\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "repl|回覆|回复", "attr": "aria-label" }] },
+      "x.metric_repost": { "primary": [{ "css": "[data-testid=\"retweet\"]", "attr": "aria-label" }, { "css": "[data-testid=\"unretweet\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "repost|retweet|轉貼|轉發|转帖|转发", "attr": "aria-label" }] },
+      "x.metric_like": { "primary": [{ "css": "[data-testid=\"like\"]", "attr": "aria-label" }, { "css": "[data-testid=\"unlike\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "like|喜歡|喜欢", "attr": "aria-label" }] },
+      "x.metric_bookmark": { "primary": [{ "css": "[data-testid=\"bookmark\"]", "attr": "aria-label" }, { "css": "[data-testid=\"removeBookmark\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "bookmark|書籤|书签", "attr": "aria-label" }] },
+      "x.metric_views": { "primary": [{ "css": "a[href*=\"/analytics\"]", "attr": "aria-label" }], "fallback": [] }
     },
     "patterns": {
       "toast_success": "Your post was sent|已发送|已傳送|已發佈",
@@ -71,7 +80,14 @@
       "reply_state_verified": "verified accounts can reply|已认证的?账号可以回复|已認證的?帳號可以回覆",
       "reply_state_mentioned": "(accounts|people) you mention can reply|你提(到|及)的(账户|账号)(才能|可以)回复|你提及的帳號(才能|可以)回覆",
       "compose_path": "/compose/post",
-      "home_path": "/home"
+      "home_path": "/home",
+      "metric_replies": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:repl(?:y|ies)|則回覆|則回應|条回复|个回复|回覆|回复)",
+      "metric_reposts": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:reposts?|retweets?|(?:則|次|个|條)?(?:轉貼|轉發|轉推|转帖|转发|转推))",
+      "metric_likes": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:likes?|(?:個|个|次)?(?:喜歡|喜欢|讚|赞))",
+      "metric_bookmarks": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:bookmarks?|(?:個|个|則)?(?:書籤|书签))",
+      "metric_views": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:views?|次?(?:觀看|观看|查看|瀏覽|浏览))",
+      "metrics_unavailable_text": "This post is unavailable|this page doesn['’]t exist|This post was deleted|這則貼文無法使用|此頁面不存在|这个帖子不可用|该页面不存在",
+      "unverified": "^(x\\.metric_|metric_|metrics_)"
     }
   },
   "tiktok": {
@@ -152,6 +168,19 @@
           { "css": ".secsdk-captcha-drag-icon", "hidden": "allow" }, { "css": "#secsdk-captcha-drag-wrapper", "hidden": "allow" }
         ],
         "fallback": []
+      },
+      "tt.metric_likes": { "primary": [{ "css": "strong[data-e2e=\"like-count\"]" }, { "css": "strong[data-e2e=\"browse-like-count\"]" }], "fallback": [{ "css": "[data-e2e=\"like-count\"]" }] },
+      "tt.metric_comments": { "primary": [{ "css": "strong[data-e2e=\"comment-count\"]" }, { "css": "strong[data-e2e=\"browse-comment-count\"]" }], "fallback": [{ "css": "[data-e2e=\"comment-count\"]" }] },
+      "tt.metric_shares": { "primary": [{ "css": "strong[data-e2e=\"share-count\"]" }, { "css": "strong[data-e2e=\"browse-share-count\"]" }], "fallback": [{ "css": "button[aria-label*=\"share\" i] strong" }] },
+      "tt.metric_saves": {
+        "primary": [{ "css": "strong[data-e2e=\"collect-count\"]" }, { "css": "strong[data-e2e=\"browse-collect-count\"]" }, { "css": "strong[data-e2e=\"favorite-count\"]" }],
+        "fallback": [{ "css": "button[aria-label*=\"favorite\" i] strong[data-e2e=\"undefined-count\"]" }, { "css": "button[aria-label*=\"收藏\"] strong" }]
+      },
+      "tt.metric_video_link": { "primary": [{ "css": "a[href*=\"/video/\"]", "attr": "href", "pattern": "/video/(\\d+)" }], "fallback": [] },
+      "tt.metric_plays": { "primary": [{ "css": "[data-e2e=\"video-views\"]" }], "fallback": [] },
+      "tt.metric_login_wall": {
+        "primary": [{ "css": "#loginContainer" }, { "css": "[data-e2e=\"login-modal\"]" }],
+        "fallback": [{ "css": "[data-e2e=\"top-login-button\"]" }]
       }
     },
     "patterns": {
@@ -171,7 +200,9 @@
       "privacy_PUBLIC_TO_EVERYONE": "^(Everyone|所有人)$",
       "privacy_MUTUAL_FOLLOW_FRIENDS": "^(Friends|好友|朋友)$",
       "privacy_FOLLOWER_OF_CREATOR": "^(Followers|粉丝|粉絲)$",
-      "privacy_SELF_ONLY": "^(Only you|Only me|仅自己|只有你|僅自己)$"
+      "privacy_SELF_ONLY": "^(Only you|Only me|仅自己|只有你|僅自己)$",
+      "metrics_unavailable_text": "Video currently unavailable|This video is unavailable|Couldn['’]t find this (video|post)|影片目前無法觀看|影片無法使用|视频目前不可用|无法找到该视频",
+      "unverified": "^(tt\\.metric_|metrics_)"
     }
   }
 }

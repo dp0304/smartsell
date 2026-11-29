@@ -1,7 +1,7 @@
 import {
   OWNER_RESUME_BLOCKERS, Problem, possiblySent,
   type ChannelPause, type Context, type Data, type HubProvider, type JobDetailView, type JobSummary, type OwnerAction, type PostAction, type PostDetailView,
-  type PostStatus, type PostSummary, type Row, type WorkerJobRecord,
+  type PostMetricsSummary, type PostStatus, type PostSummary, type Row, type WorkerJobRecord,
 } from '@smartsell/contracts';
 import { activePause, locate, object, time } from '../../../../../../packages/domain/src/publishing/index.js';
 import { approvalDeadline, channelSettingsOrDefault } from '../../account/channel-settings.js';
@@ -11,6 +11,7 @@ import {
   routeKindOf, str, strictQuery, targetZone, workspaceZone, isLive,
 } from './hub-model.js';
 import { mediaUploadProgress } from '../../../integration/agent-uploads.js';
+import { latestMetrics } from '../../posting/metrics-summary.js';
 import { webUrl } from './links.js';
 import { jobTimeline } from './timeline.js';
 
@@ -51,7 +52,7 @@ export function approvalOpen(ctx: Context, target: Row): boolean {
  * scope covers it, or its paused machine. `pause_id` is the pause_switch row (null for a machine pause).
  */
 export type PostPause = Omit<ChannelPause, 'scope'> & { scope: ChannelPause['scope'] | 'campaign' | 'machine'; pause_id: string | null };
-export type HubPostSummary = PostSummary & { pause?: PostPause };
+export type HubPostSummary = PostSummary & { pause?: PostPause; metrics?: PostMetricsSummary };
 /** Statuses a pause holds back; a post already being posted, final or waiting for the owner on the machine is not. */
 export const HOLDABLE_STATUSES: readonly PostStatus[] = ['draft', 'blocked', 'awaiting_approval', 'scheduled', 'ready'];
 
@@ -116,6 +117,8 @@ export function postSummaryOf(ctx: Context, target: Row, zone = targetZone(ctx, 
   } : null;
   const item = locate(ctx, 'content_item', target.content_item_id);
   const pause = postPause(ctx, target, account, device, status);
+  // E55: the latest public counts of a published post (absent before the first read).
+  const metrics = status === 'published' ? latestMetrics(ctx, target.id, zone) : null;
   return {
     post_id: target.id, status, scheduled_at: scheduledAt, local_time: localText(scheduledAt, zone), latest_local_time: localText(latest, zone),
     content_item_id: String(target.content_item_id ?? item?.id ?? ''), created_at: String(target.created_at),
@@ -131,6 +134,7 @@ export function postSummaryOf(ctx: Context, target: Row, zone = targetZone(ctx, 
     owner_action, missed_reason: missedReason(ctx, target, job, status),
     plan_tag: str(target.plan_tag) ?? null, web_url: webUrl(ctx, 'post', target.id),
     ...(pause && { pause }),
+    ...(metrics && { metrics }),
   };
 }
 

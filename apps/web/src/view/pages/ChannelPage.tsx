@@ -12,6 +12,7 @@ import { Badge, ChannelName, Empty, LoginBadge, ModeBadge, OnlineBadge, PostStat
 import { pauseOf } from '../data/hub-types';
 import { JobRows } from './MachinesPage';
 import { READINESS_KEYS } from './ChannelsPage';
+import { ChannelMetricsSetting } from './post-metrics';
 
 // ---------- 「重新登入」 (E21, §8.16 step 7): shared with Today's login card ----------
 
@@ -324,6 +325,7 @@ export function ChannelPage() {
       <RiskSection channel={channel} />
       <SettingsForm channel={channel} />
       <PauseSection channel={channel} />
+      <ChannelMetricsSetting channelId={channel.channel_id} timezone={channel.timezone} />
       <DryRun channel={channel} />
       <Section title={l(hub.channels.posts)}>
         {channel.posts.length ? <ul className="hub-rows">{channel.posts.map(post => <li key={post.post_id}>

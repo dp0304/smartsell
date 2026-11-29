@@ -243,7 +243,7 @@ function accountsCard(worker) {
 function jobsCard(worker) {
   const rows = worker.jobs.map(job => el('li', { class: `item ${job.needs_owner ? 'attention' : ''}` },
     el('div', {}, el('strong', { text: `${time(job.not_before)} ${job.channel_label}` }),
-      el('span', { class: 'muted', text: `${job.kind === 'check_login' ? '登入檢查' : job.dry_run ? '試跑' : '發布'}・${JOB_STATE[job.state] ?? job.state}・${countdown(job.not_before)}` }),
+      el('span', { class: 'muted', text: `${job.kind === 'check_login' ? '登入檢查' : job.kind === 'read_metrics' ? '讀取成效' : job.dry_run ? '試跑' : '發布'}・${JOB_STATE[job.state] ?? job.state}・${countdown(job.not_before)}` }),
       job.blocker ? el('span', { class: 'notice', text: job.blocker.message }) : null),
     job.needs_owner ? button('開啟該 Chrome 處理', () => call('open-job-chrome', { id: job.job_id }), { class: 'primary' }) : null));
   return card('任務', rows.length ? el('ul', { class: 'list' }, rows) : el('p', { class: 'muted', text: '目前沒有領到的任務。' }));

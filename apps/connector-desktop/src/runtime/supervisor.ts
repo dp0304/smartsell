@@ -285,7 +285,7 @@ export class Supervisor {
     const { store, clock, hub } = this.#o;
     const pending = new Set(store.outbox().map(entry => entry.job_id));
     const held = [...new Set([...store.heldJobIds(), ...pending])];
-    const response = await hub.claim({ kinds: ['publish_post', 'check_login'], horizon_minutes: 1440, max: 10, held_job_ids: held });
+    const response = await hub.claim({ kinds: ['publish_post', 'check_login', 'read_metrics'], horizon_minutes: 1440, max: 10, held_job_ids: held });
     if (!response || !Array.isArray(response.jobs)) throw new HubError('client', 'Unexpected claim response');
     store.updateState(state => { state.last_sync_at = new Date(clock.now()).toISOString(); });
     if (response.jobs.length) this.#o.runner.addClaimed(response.jobs);

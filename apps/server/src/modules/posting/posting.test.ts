@@ -118,7 +118,7 @@ function walk(schema: unknown, path: string, visit: (node: Data, path: string) =
 
 test('every hub tool schema is strict all the way down, under 4 KB, without $ref, $defs or \\p{', () => {
   assert.deepEqual(HUB_TOOL_NAMES, ['smartsell_overview', 'machines_list', 'channels_list', 'channel_check', 'media_upload', 'post_schedule',
-    'post_update', 'posts_list', 'post_get', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act']);
+    'post_update', 'posts_list', 'post_get', 'post_metrics', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act']);
   for (const name of HUB_TOOL_NAMES) {
     const schema = toolInputSchema(name);
     const text = JSON.stringify(schema);
@@ -183,13 +183,22 @@ test('unknown and malformed fields return INVALID_ARGUMENTS with issue paths and
 
 test('operations use their full hub_* names, are Agent-callable writes and sit outside HUMAN_ONLY', async () => {
   const { HUMAN_ONLY, agentCallable } = await import('../../operations.js');
-  assert.deepEqual(operations.map(op => [op.method, op.path, op.name]), [
+  // E55's metrics operations live in this module too; they are checked on their own below.
+  const metrics = new Set(['views_post_metrics', 'views_channel_metrics', 'hub_posts_metrics_refresh', 'hub_channels_metrics']);
+  const posting = operations.filter(op => !metrics.has(op.name));
+  assert.deepEqual(posting.map(op => [op.method, op.path, op.name]), [
     ['POST', '/hub/posts/schedule', 'hub_posts_schedule'], ['POST', '/hub/posts/:id/update', 'hub_posts_update'],
     ['POST', '/hub/channels/:id/check', 'hub_channels_check'], ['POST', '/hub/pause', 'hub_publishing_pause']]);
-  for (const op of operations) {
+  for (const op of posting) {
     assert.ok(!HUMAN_ONLY.has(op.name) && agentCallable({ ...op, module: 'posting' }), op.name);
     assert.ok(op.roles.includes('agent') && !op.roles.includes('viewer'), op.name);
   }
+  assert.deepEqual(operations.filter(op => metrics.has(op.name)).map(op => [op.method, op.path, op.name]), [
+    ['GET', '/views/posts/:id/metrics', 'views_post_metrics'], ['GET', '/views/channels/:id/metrics', 'views_channel_metrics'],
+    ['POST', '/hub/posts/:id/metrics/refresh', 'hub_posts_metrics_refresh'], ['PUT', '/hub/channels/:id/metrics', 'hub_channels_metrics']]);
+  const refresh = operations.find(op => op.name === 'hub_posts_metrics_refresh')!;
+  assert.ok(agentCallable({ ...refresh, module: 'posting' }) && refresh.roles.includes('agent'), 'the Agent may ask for a read (post_metrics refresh)');
+  assert.ok(HUMAN_ONLY.has('hub_channels_metrics'), "only the owner turns a channel's metrics on or off");
 });
 
 // ---------- post_schedule (§7.2.6) ----------

@@ -4,6 +4,7 @@ import { EVENT, JOB, addEvent, fullBlocker, isTerminal, jobs, locate, now, setJo
 import { lastContact, presenceOfflinePatches } from './presence.js';
 import { scanSuccessors } from './successors.js';
 import { neverClaimed, revokeOrphanJobs } from './revoke.js';
+import { metricsJobLifecycle, scheduleMetricsReads } from './metrics-jobs.js';
 
 const LIFECYCLE_EVERY_MS = 15_000;
 const RETAIN_EVENTS_MS = 90 * 86_400_000;
@@ -69,6 +70,8 @@ export function workerLifecycle(ctx: Context) {
       setJob(ctx, job, { status: revokedStatus(job), finished_at: ctx.now, blocker: null });
       continue;
     }
+    // E55: a metrics read has its own short rules (no requeue; the next slot reads again).
+    if (job.kind === 'read_metrics') { metricsJobLifecycle(ctx, job, at); continue; }
     // A login check being withdrawn (its account moved machines) ends once its window has passed.
     if (job.kind === 'check_login' && status === 'releasing' && at > notAfter) {
       addEvent(ctx, job, 'lease_expired', { via: 'lifecycle', reason: (job.revoke as Data | null)?.reason ?? null });
@@ -128,6 +131,8 @@ export function workerLifecycle(ctx: Context) {
   }
   // 8: successors of predecessors that ended (or turned outcome_unknown) since the last pass.
   scanSuccessors(ctx);
+  // E55: reads of published posts' public counts that are due (1 h, 24 h, 3 d, 7 d after publishing).
+  scheduleMetricsReads(ctx);
   // 9: daily purge of the timeline of jobs that ended more than 90 days ago.
   if (at - (lastPurge.get(ctx.workspaceId) ?? 0) >= 86_400_000) {
     lastPurge.set(ctx.workspaceId, at);

@@ -2,7 +2,7 @@ import { type Context, type PostSummary, type Row } from '@smartsell/contracts';
 import { locate } from '../../../../../packages/domain/src/publishing/index.js';
 import { channelDevice, targetZone as viewTargetZone } from '../workspace/views/hub-model.js';
 import { machineWarnings } from '../workspace/views/machines.js';
-import { listPosts, postDetail as viewPostDetail, postSummaryOf, type PostsQuery as ViewPostsQuery } from '../workspace/views/posts.js';
+import { listPosts, postDetail as viewPostDetail, postSummaryOf, type HubPostSummary, type PostsQuery as ViewPostsQuery } from '../workspace/views/posts.js';
 import { loginSummary, mcpProvider, precheckItems, webUrl } from './model.js';
 
 /**
@@ -44,9 +44,17 @@ export function compactPost(ctx: Context, target: Row, summary: PostSummary, ext
     caption_preview: preview(captionOf(ctx, target)),
     ...(summary.plan_tag && { plan_tag: summary.plan_tag }),
     ...(live && { blocker: live }),
+    // E55: the latest public counts read from the post's page (may lag; null counts were not shown).
+    ...(metricsOf(summary) && { metrics: metricsOf(summary) }),
     blockers, warnings,
     web_url: summary.web_url,
   };
+}
+
+/** The compact latest-metrics summary for the Agent (post_get, posts_list); post_metrics has the history. */
+function metricsOf(summary: PostSummary) {
+  const metrics = (summary as HubPostSummary).metrics;
+  return metrics ? { read_at_local: metrics.read_at_local, counts: metrics.counts, approximate: metrics.approximate, source: metrics.source } : undefined;
 }
 
 function captionOf(ctx: Context, target: Row): string {
@@ -92,6 +100,7 @@ export function postDetail(ctx: Context, target: Row) {
         detail_text: typeof row.detail.text === 'string' ? row.detail.text : typeof row.detail.message === 'string' ? row.detail.message : row.text })),
     } : null,
     result: detail.result ? { url: detail.result.url, external_post_id: detail.result.external_post_id, published_at: detail.result.published_at } : null,
+    ...(post.metrics && { metrics: post.metrics }),
     blockers: post.blockers, warnings: post.warnings,
     web_url: post.web_url,
   };

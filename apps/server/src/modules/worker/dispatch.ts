@@ -1,7 +1,7 @@
 import {
   DRIVER_PROVIDERS, HUB_PROVIDERS, Problem, renderCaption,
   type CheckLoginPayload, type Context, type Data, type DriverProvider, type HubProvider, type JobChannel, type JobMedia,
-  type PlatformDefaults, type PublishPostPayload, type Row,
+  type PlatformDefaults, type PublishPostPayload, type Row, type WorkerJobKind,
 } from '@smartsell/contracts';
 import { channelEffectiveMode, channelSettingsFor, digest, entries, object } from '../../../../../packages/domain/src/publishing/index.js';
 import { ensureChannelSettings } from '../account/channel-settings.js';
@@ -95,7 +95,7 @@ function notBefore(ctx: Context, scheduledAt: unknown) {
   return at >= current - 60_000 && at < current + 30_000 ? current + 30_000 : at;
 }
 
-function baseJob(ctx: Context, input: { kind: 'publish_post' | 'check_login'; account: Row; binding: Row; device: Row; settings: { chrome_profile_key: string; settings_generation?: number };
+export function baseJob(ctx: Context, input: { kind: WorkerJobKind; account: Row; binding: Row; device: Row; settings: { chrome_profile_key: string; settings_generation?: number };
   mode: 'auto' | 'assist'; not_before: number; not_after: number; prepare_lead_min: number }) {
   return {
     kind: input.kind, status: 'queued', device_id: input.device.id, device_history: [input.device.id], social_account_id: input.account.id,

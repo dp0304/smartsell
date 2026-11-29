@@ -7,7 +7,7 @@ import { CAPTION_RULES_MARKDOWN } from '@smartsell/contracts';
 import catalog from './catalog.json' with { type: 'json' };
 
 const HUB_TOOLS = ['smartsell_overview', 'machines_list', 'channels_list', 'channel_check', 'media_upload', 'post_schedule', 'post_update',
-  'posts_list', 'post_get', 'task_get', 'publishing_pause'];
+  'posts_list', 'post_get', 'post_metrics', 'task_get', 'publishing_pause'];
 /** Output fields the Skills quote that happen to end like a tool name. */
 const FIELDS = ['can_schedule'];
 /** Tools a phase-1 connection does not list (legacy operations, Worker task tools, the describe/call pair). */

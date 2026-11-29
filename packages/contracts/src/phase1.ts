@@ -67,8 +67,9 @@ export const CLOCK_MARGIN_MS = 120_000;
 export const BLOCKER_POLL_MS = 10_000;
 
 // ---------- Worker jobs ----------
-export const WORKER_JOB_KINDS = ['publish_post', 'check_login'] as const;
-export const RESERVED_JOB_KINDS = ['read_metrics', 'read_comments', 'send_reply', 'import_catalog'] as const;
+// E55: read_metrics reads a published post's public counts (read-only; see post-metrics.ts).
+export const WORKER_JOB_KINDS = ['publish_post', 'check_login', 'read_metrics'] as const;
+export const RESERVED_JOB_KINDS = ['read_comments', 'send_reply', 'import_catalog'] as const;
 export type WorkerJobKind = typeof WORKER_JOB_KINDS[number];
 export type WorkerJobStatus = 'queued' | 'claimed' | 'ready' | 'running' | 'submitting' | 'result_pending' | 'succeeded'
   | 'needs_owner' | 'failed' | 'missed' | 'outcome_unknown' | 'unreported' | 'releasing' | 'cancelled' | 'superseded';
@@ -104,12 +105,17 @@ export interface PublishPostPayload {
   scheduled_at: string; timezone: string; limits: { window: PublishWindow | null; daily_cap: number };
 }
 export interface CheckLoginPayload { schema: 'smartsell.worker.check_login.v1'; provider: HubProvider; channel: JobChannel; open_login_window: boolean }
+/** E55: open the post's own page in a SmartSell tab of the channel's browser and read its public counts (never clicks). */
+export interface ReadMetricsPayload {
+  schema: 'smartsell.worker.read_metrics.v1'; provider: DriverProvider; channel: JobChannel;
+  post: { post_id: string; external_post_id: string; url: string | null }; slot: '1h' | '24h' | '3d' | '7d' | 'on_demand';
+}
 export interface WorkerJobRecord {
   id: string; version: number; created_at: string; updated_at: string; kind: WorkerJobKind; status: WorkerJobStatus;
   device_id: string; device_history: string[]; social_account_id: string; binding_id: string; chrome_profile_key: string;
   publish_target_id: string | null; execution_task_id: string | null; attempt_id: string | null;
   dry_run: boolean; mode: 'auto' | 'assist'; not_before: string; not_after: string; prepare_lead_min: number; offline_go_max_staleness_min: number;
-  payload: PublishPostPayload | CheckLoginPayload; payload_hash: string; settings_generation: number; frozen_hash: string | null;
+  payload: PublishPostPayload | CheckLoginPayload | ReadMetricsPayload; payload_hash: string; settings_generation: number; frozen_hash: string | null;
   fencing_token: number; lease_expires_at: string | null; seq_by_fence: Record<string, number>;
   waits_for_job_id: string | null; media_pending: boolean; resume_token: number;
   claimed_at: string | null; preflight_at: string | null; prepared_at: string | null; go_at: string | null; started_at: string | null;
@@ -176,11 +182,11 @@ export interface ClaimRequest { kinds: WorkerJobKind[]; horizon_minutes: number;
 export interface ClaimedJob {
   job_id: string; kind: WorkerJobKind; fencing_token: number; mode: 'auto' | 'assist'; dry_run: boolean;
   not_before: string; not_after: string; lease_expires_at: string; prepare_lead_min: number; offline_go_max_staleness_min: number;
-  payload_hash: string; payload: PublishPostPayload | CheckLoginPayload;
+  payload_hash: string; payload: PublishPostPayload | CheckLoginPayload | ReadMetricsPayload;
 }
 export interface ClaimResponse { jobs: ClaimedJob[]; server_time: string }
 export type JobReportEvent = 'prepared' | 'prepare_blocked' | 'started' | 'submitting' | 'submitted' | 'readback_pending' | 'result'
-  | 'blocked' | 'failed' | 'missed' | 'dry_run_done' | 'outcome_unknown' | 'released' | 'login_state';
+  | 'blocked' | 'failed' | 'missed' | 'dry_run_done' | 'outcome_unknown' | 'released' | 'login_state' | 'metrics';
 export type DeviceBlocker = Omit<Blocker, 'machine_id' | 'machine_name' | 'social_account_id' | 'channel_label' | 'resumable_by'>;
 export type JobReportData =
   | { event: 'prepared'; stage: 'preflight' | 'final'; login: 'verified'; identity: string; handle: string | null; media_ok: true; driver: { provider: string; version: string } }
@@ -196,7 +202,10 @@ export type JobReportData =
   | { event: 'dry_run_done'; evidence_sha256: string[]; trace: DriverTraceStep[]; diagnostics?: DryRunDiagnostics }
   | { event: 'outcome_unknown'; reason: string; evidence_sha256: string[] }
   | { event: 'released' }
-  | { event: 'login_state'; state: Exclude<LoginState, 'unknown' | 'checking'>; identity: string | null; handle: string | null; evidence_sha256: string[] };
+  | { event: 'login_state'; state: Exclude<LoginState, 'unknown' | 'checking'>; identity: string | null; handle: string | null; evidence_sha256: string[] }
+  // E55 (read_metrics): counts read from the post's public page; null = not shown or not readable (never 0 for unknown).
+  | { event: 'metrics'; outcome: 'read' | 'unavailable' | 'unreadable'; counts: Record<string, number | null>; approximate: string[];
+      read_at: string; step?: string; driver: { provider: string; version: string } };
 export interface JobReport { job_id: string; fencing_token: number; seq: number; event_id: string; worker_time: string; event: JobReportEvent; data: JobReportData }
 /** 事實：不論 fencing 與 job 狀態都收下（§5.4.3）。其他事件是租約回報，需要 fencing 相符。 */
 export const FACT_EVENTS: readonly JobReportEvent[] = ['started', 'submitting', 'submitted', 'result', 'outcome_unknown', 'dry_run_done'];

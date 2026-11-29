@@ -8,6 +8,7 @@ import { RELOGIN, attentionKindText, hub } from '../hub-copy';
 import { actionLabel, attentionText } from '../attention-text';
 import { Badge, ChannelName, Empty, ModeBadge, OnlineBadge, PostStatusBadge, WriteError, ZoneNote, localLabel, providerName, tr, useHubWrite } from '../hub-parts';
 import { reloginMessage, requestRelogin } from './ChannelPage';
+import { MetricsInline } from './post-metrics';
 import { PostDetail } from './post-detail';
 
 const local = (path: string) => path.replace(/^https?:\/\/[^/]+/, '');
@@ -155,7 +156,7 @@ export function TodayPage() {
             {today.recent_published.length ? <ul className="hub-rows">{today.recent_published.map(post => <li key={post.post_id} className="hub-row static">
               <span className="hub-row-time">{localLabel(post.local_time, today.date, lang)}</span>
               <span className="hub-row-main"><RouterLink to={`${base}/posts/${encodeURIComponent(post.post_id)}`}><ChannelName provider={post.channel.provider} handle={post.channel.handle} label={post.channel.label} /></RouterLink>
-                <small className="muted">{post.caption_excerpt || l(hub.common.noCaption)}</small></span>
+                <small className="muted">{post.caption_excerpt || l(hub.common.noCaption)}</small><MetricsInline post={post} /></span>
               {post.url && <a className="hub-ext" href={post.url} target="_blank" rel="noreferrer noopener">{l(hub.common.platformPost)}<ExternalLink size={13} aria-hidden="true" /></a>}
             </li>)}</ul> : <Empty>{l(hub.today.noRecent)}</Empty>}
           </Section>
