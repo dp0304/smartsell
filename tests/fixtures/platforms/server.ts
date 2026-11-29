@@ -259,17 +259,15 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     if (path === '/login') return page(response, '/tiktok/login', commentScenarios.tiktok === 'login_wall' ? ttCommentsLogin() : ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', false));
     const video = /^\/@([A-Za-z0-9_.]{1,64})\/video\/(\d{1,25})$/.exec(path);
     if (video) {
+      const post = posts.find(item => item.platform === 'tiktok' && item.id === video[2] && !item.hidden) ?? null;
+      // E55: a post with counts, or a sign-in/captcha wall over post pages, renders the metrics page.
+      if (post?.metrics || walls.tiktok) return page(response, '/tiktok/video', ttMetricsVideo(video[1], post, walls.tiktok));
+      // E56: the comment panel.
       if (commentScenarios.tiktok === 'login_wall') return redirect(response, `/tiktok/login?next=${encodeURIComponent(`/tiktok${path}`)}`);
-      const post = posts.find(item => item.platform === 'tiktok' && item.id === video[2] && !item.hidden);
       if (!post) return send(response, 404, '<!doctype html><title>Video unavailable</title><h1>Video currently unavailable</h1>');
       return page(response, '/tiktok/video', ttVideo(ttViewer(), post, comments.filter(item => item.platform === 'tiktok' && item.post_id === post.id && !item.hidden), commentScenarios.tiktok));
     }
     if (path === '/login/verify') return page(response, '/tiktok/login/verify', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', true));
-    const video = /^\/@([A-Za-z0-9_.]{1,64})\/video\/(\d+)$/.exec(path);
-    if (video) {
-      const post = posts.find(item => item.platform === 'tiktok' && item.id === video[2] && !item.hidden) ?? null;
-      return page(response, '/tiktok/video', ttMetricsVideo(video[1], post, walls.tiktok));
-    }
     if (path.startsWith('/tiktokstudio/')) {
       const next = `/tiktok${path}${url.search}`;
       if (scenario === 'login_expired') return redirect(response, `/tiktok/login?next=${encodeURIComponent(next)}`);
