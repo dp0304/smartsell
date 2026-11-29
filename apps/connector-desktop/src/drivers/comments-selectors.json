@@ -1,0 +1,86 @@
+{
+  "schema": "smartsell.comment-selectors.v1",
+  "version": "2026.11.1",
+  "verified_live": false,
+  "note": "UNVERIFIED: none of these selectors has been checked on the real X or TikTok yet. They follow the fixture pages (tests/fixtures/platforms) and public references (X data-testid names; TikTok data-e2e comment-* names). The owner's first live check (docs/restructure/phase1-owner-checklist.md, comments) must confirm or correct each one before replying is turned on.",
+  "x": {
+    "steps": {
+      "xc.article": { "primary": [{ "css": "article[data-testid=\"tweet\"]" }], "fallback": [] },
+      "xc.author": { "primary": [{ "css": "[data-testid=\"User-Name\"]" }], "fallback": [] },
+      "xc.text": { "primary": [{ "css": "[data-testid=\"tweetText\"]" }], "fallback": [] },
+      "xc.time": { "primary": [{ "css": "time[datetime]", "attr": "datetime" }], "fallback": [] },
+      "xc.link": {
+        "primary": [{ "css": "a[href*=\"/status/\"]:has(time)", "attr": "href", "pattern": "/([A-Za-z0-9_]{1,15}/status/\\d{1,25})" }],
+        "fallback": [{ "css": "a[href*=\"/status/\"]", "attr": "href", "pattern": "/([A-Za-z0-9_]{1,15}/status/\\d{1,25})" }]
+      },
+      "xc.replying_to": { "primary": [{ "css": "div", "text": "^(Replying to|回覆給?|回复给?)\\s+@" }], "fallback": [] },
+      "xc.reply_box": {
+        "primary": [{ "css": "[data-testid=\"tweetTextarea_0\"]" }],
+        "fallback": [{ "role": "textbox", "name": "^(Post your reply|發佈你的回覆|發布你的回覆|发布你的回复)" }]
+      },
+      "xc.reply_button": {
+        "primary": [{ "css": "[data-testid=\"tweetButtonInline\"]" }],
+        "fallback": [{ "role": "button", "name": "^(Reply|回覆|回复)$" }]
+      },
+      "xc.toast": {
+        "primary": [{ "css": "[data-testid=\"toast\"] a[href*=\"/status/\"]", "attr": "href", "pattern": "/status/(\\d{1,25})" }],
+        "fallback": [{ "css": "[role=\"alert\"]", "text": "Your post was sent|Your reply was sent|已发送|已傳送|已發佈" }]
+      }
+    },
+    "patterns": {
+      "rate_text": "over the daily limit|rate limit|temporarily (locked|limited|restricted)|looks like it might be automated|unusual activity|suspicious|Try again later|操作太頻繁|操作过于频繁|稍後再試|稍后再试",
+      "refused_text": "You can.?t reply|can.?t reply to this|Your (post|reply) could not be sent|could not be sent|無法回覆|无法回复|無法傳送|无法发送",
+      "restricted_text": "Who can reply\\?|can reply to this conversation|誰可以回覆|谁可以回复",
+      "deleted_text": "This post (was deleted|is unavailable)|Hmm\\.\\.\\.this page doesn.?t exist|此貼文已刪除|这条帖子已被删除"
+    }
+  },
+  "tiktok": {
+    "steps": {
+      "ttc.panel_toggle": { "primary": [{ "css": "[data-e2e=\"comment-icon\"]" }], "fallback": [] },
+      "ttc.item": {
+        "primary": [{ "css": "div[class*=\"CommentItemContainer\"]" }, { "css": "div[class*=\"CommentObjectWrapper\"]" }],
+        "fallback": [{ "css": "[data-e2e=\"comment-item\"]" }]
+      },
+      "ttc.text1": { "primary": [{ "css": "[data-e2e=\"comment-level-1\"]" }], "fallback": [] },
+      "ttc.text2": { "primary": [{ "css": "[data-e2e=\"comment-level-2\"]" }], "fallback": [] },
+      "ttc.reply_item": {
+        "primary": [{ "css": "div[class*=\"ReplyContainer\"] div[class*=\"CommentContentContainer\"]" }],
+        "fallback": [{ "css": "[data-e2e=\"comment-reply-item\"]" }]
+      },
+      "ttc.author_link": {
+        "primary": [{ "css": "a[href^=\"/@\"]", "attr": "href", "pattern": "^/@([A-Za-z0-9_.]{1,64})" }],
+        "fallback": [{ "css": "a[href*=\"tiktok.com/@\"]", "attr": "href", "pattern": "/@([A-Za-z0-9_.]{1,64})" }]
+      },
+      "ttc.author_name": {
+        "primary": [{ "css": "[data-e2e=\"comment-username-1\"]" }],
+        "fallback": [{ "css": "[data-e2e=\"comment-username-2\"]" }]
+      },
+      "ttc.time": {
+        "primary": [{ "css": "[data-e2e=\"comment-time-1\"]" }],
+        "fallback": [{ "css": "span", "text": "^(\\d+[smhdw]( ago)?|\\d+ (second|minute|hour|day|week)s? ago|\\d{1,2}-\\d{1,2}|\\d{4}-\\d{1,2}-\\d{1,2}|\\d+ ?(秒|分鐘|分钟|小時|小时|天|週|周)前)$" }]
+      },
+      "ttc.reply_link": {
+        "primary": [{ "css": "[data-e2e=\"comment-reply-1\"]" }],
+        "fallback": [{ "role": "button", "name": "^(Reply|回覆|回复)$" }]
+      },
+      "ttc.input": {
+        "primary": [{ "css": "[data-e2e=\"comment-input\"] [contenteditable=\"true\"]" }],
+        "fallback": [{ "css": "div[contenteditable=\"true\"][role=\"textbox\"]" }]
+      },
+      "ttc.post": {
+        "primary": [{ "css": "[data-e2e=\"comment-post\"]" }],
+        "fallback": [{ "role": "button", "name": "^(Post|發佈|發布|发布|发送)$" }]
+      },
+      "ttc.identity": {
+        "primary": [{ "css": "a[data-e2e=\"nav-profile\"]", "attr": "href", "pattern": "^/@([A-Za-z0-9_.]{1,64})" }],
+        "fallback": [{ "role": "link", "name": "^(Profile|個人檔案|个人主页)$", "attr": "href", "pattern": "^/@([A-Za-z0-9_.]{1,64})" }]
+      }
+    },
+    "patterns": {
+      "rate_text": "too many requests|rate limit|try again later|slow down|You.?re (commenting|posting) too fast|操作太頻繁|操作过于频繁|稍後再試|稍后再试",
+      "refused_text": "Couldn.?t post comment|Comment failed|無法發佈留言|无法发布评论",
+      "disabled_text": "Comments are turned off|comments are off|留言功能已關閉|评论已关闭",
+      "empty_text": "Be the first to comment|No comments yet|成為第一個留言的人|成为第一个评论的人"
+    }
+  }
+}

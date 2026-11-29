@@ -6,6 +6,7 @@ import { schedulePosts } from './schedule.js';
 import { operationBodySchemas } from './schemas.js';
 import { unblockSubscriber } from './unblock.js';
 import { updatePost } from './update.js';
+import { commentOperations } from './comments-ops.js';
 import { z } from 'zod';
 
 /**
@@ -45,6 +46,8 @@ export const operations: Operation[] = [
   },
   // E55: post performance metrics (views, the owner's per-channel switch, on-demand refresh).
   ...metricsOperations,
+  // E56: comments on published posts (read, reply, owner controls).
+  ...commentOperations,
 ];
 
 export const subscribers = [unblockSubscriber];

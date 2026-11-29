@@ -58,7 +58,7 @@ export const REQUIRED_E54: Record<'x' | 'tiktok', { steps: string[]; patterns: s
 };
 const pathPatterns = new Set(['compose_path', 'home_path', 'upload_path', 'settings_path', 'content_path', 'drafts_path']);
 
-function regex(source: string, where: string) {
+export function regex(source: string, where: string) {
   if (source.length > 200) throw new SelectorTableError(`${where}: regex longer than 200 characters`);
   try { new RegExp(source, 'i'); } catch { throw new SelectorTableError(`${where}: regex does not compile`); }
 }
@@ -67,7 +67,8 @@ function plainObject(value: unknown, where: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function validateQuery(value: unknown, where: string): SelectorQuery {
+/** Exported for the comment selector file (comments-selectors.ts), which uses the same rules. */
+export function validateQuery(value: unknown, where: string): SelectorQuery {
   const query = plainObject(value, where);
   for (const [key, item] of Object.entries(query)) {
     if (!queryKeys.has(key)) throw new SelectorTableError(`${where}: unknown key ${key}`);
