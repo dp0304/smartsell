@@ -167,3 +167,12 @@ PR #242 [2026-11-04, open, only partly live-tested] is the best current fix list
 - support.tiktok.com creator-tools pages (via speedrunsocial and superdirector)
 - urlscan captures of X's JS bundle
 - github.com/cv-cat/tiktokapis `api/tiktok_web.py`
+## E54 additions (2026-11-29): drafts, covers and the platform's own messages
+
+Checked 2026-11-29. The X and TikTok help pages could not be read by automated fetches (HTTP 403, or pages that render no article text), so these notes come from public uploader code only. **None of it is verified on the live sites**; the owner checklist step 15 is the first live check.
+
+- **TikTok Studio drafts.** TikTokAutoUploader (`tiktokautouploader/function.py`, 2026) clicks `button:has-text("Save draft")` on the upload page and keeps `https://www.tiktok.com/tiktokstudio/content?tab=draft` as the drafts list. The toast text after saving is not documented anywhere we could read; `draft_saved_text` and `draft_failed_text` are guesses with English and Chinese alternatives.
+- **X drafts.** We found no source saying that the X web composer keeps a video or images in a draft (only closing the composer → "Save" for text). Draft mode is therefore TikTok only (E54).
+- **TikTok cover.** wkaisertexas/tiktok-uploader (`config.toml`, `upload.py`) uses `img.cover-image` (preview), `div.edit-container` (Edit cover), `div.cover-edit-container` (the editor), the "Upload cover" tab, `input[type=file][accept="image/png, image/jpeg, image/jpg"]`, and the primary button in `.cover-edit-footer` (Confirm); it confirms by the preview `src` changing. TikTokAutoUploader adds `[data-e2e="cover_container"] div.edit-container` and warns: **"TikTok's 'Upload cover' tab silently discards uploaded images server-side"**; it selects the last video frame instead (which needs the cover baked into the video — not done in phase 1). The page read-back cannot detect a server-side discard; the owner checks the first live post.
+- **Cover size.** No source gives the cover editor's minimum. The video guidance is 9:16 and at least 720×1280 (§7 above); the Worker crops to 9:16 and draws 1080×1920.
+- **Platform messages.** Visible overlays only (`role=alert`, `role=dialog` other than X's composer, `aria-live`, toast containers, the failed field's `aria-describedby`/`aria-errormessage`); never the page body, whose navigation text would match.
