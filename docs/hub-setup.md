@@ -192,6 +192,15 @@ pnpm worker:release --win                                    # 在 Windows 機�
 
 **用 GitHub Actions 建置（選用）：**`.github/workflows/release.yml` 在推送 `worker-v<版本>` 標籤時，於 macOS 與 Windows 執行器建置三個安裝包，連同 `latest-*.json` 放進一個**草稿** Release（按 Publish 之前不公開）。先把上面的私鑰內容存成倉庫的 secret `SMARTSELL_RELEASE_SIGNING_KEY_PEM`；沒有這個 secret 時標籤建置會直接失敗，以免每次建置內建不同的公鑰。標籤要和 `apps/connector-desktop/package.json` 的版本一致，例如 `git tag worker-v0.3.0 && git push github worker-v0.3.0`。下載 Release 的檔案放進中樞的 `worker-downloads/` 即可。
 
+**同步到 Gitee 的 Release（選用）：**你在 GitHub 按 Publish 之後，`release.yml` 的「Gitee release」job（呼叫 `.github/workflows/gitee-release.yml`，邏輯在 `scripts/gitee-release.mjs`）會把同一組檔案上傳到 Gitee 鏡像同一個標籤的 Release；Gitee 還沒有這個 Release 時會用同一個 commit 建立，標題與說明照抄 GitHub。它不會重新建置；Gitee 一時連不上時，在 GitHub 的 Actions 頁對那次執行按「Re-run jobs」即可，已經傳過、大小相同的檔案會跳過。舊的 Release 或想手動補傳：Actions →「Gitee release sync」→「Run workflow」，填標籤（例如 `worker-v0.3.0`）。
+
+1. 在 Gitee 用對 `yueshutech/smartsell` 有寫入權限（開發者以上）的帳號，到「設定 → 安全設定 → 私人令牌 → 生成新令牌」，權限只勾 **`user_info`** 與 **`projects`**（建立 Release 與上傳附件需要 `projects`）。
+2. 在 GitHub 倉庫「Settings → Secrets and variables → Actions → New repository secret」新增 **`GITEE_TOKEN`**，值為上面的令牌。沒有這個 secret 時，那個 job 只留下「Gitee sync skipped」的提示，不算失敗。
+3. （選用）Actions 的 repository variables：`GITEE_REPO` 換目標倉庫（預設 `yueshutech/smartsell`）；`GITEE_MAX_FILE_MB` 是單一附件上限（預設 100，GVP 專案可設 200）。
+4. Gitee 鏡像要先有這個標籤或它的 commit（例如 `git push gitee master worker-v0.3.0`）；沒有時建立 Release 會失敗並提示你先推上去。
+
+Gitee 的限制：單一附件最多 100 MB（GVP 專案 200 MB），每個倉庫的附件總共最多 1 GB。超過上限的檔案（Electron 的 dmg、zip 可能會超過）不會上傳，Gitee 的 Release 說明會改列它們在 GitHub 的下載連結，job 以警告結束；`latest-*.json` 的 SHA-256 與簽章仍可驗證從 GitHub 下載的檔案。附件總量接近 1 GB 時，到 Gitee 的發行版頁刪除舊版本的附件。令牌只放在 secret，腳本不會印出它；令牌外洩時到 Gitee 刪除它並重新產生。
+
 第 1 階段的安裝包沒有作業系統的程式碼簽章：macOS 第一次開啟時請在 Finder 對 App 按右鍵 →「打開」（Gatekeeper，較新的 macOS 要到「系統設定 → 隱私權與安全性」按「強制打開」）；Windows 出現 SmartScreen 時按「其他資訊」→「仍要執行」。macOS 每次更新後可能再跳出鑰匙圈授權提示，請留在那台機器前按「永遠允許」，否則 Worker 無法連線（會發出通知）。舊版 SmartSell Connector 的配對不會帶過來，要在新的 Worker 重新配對。
 
 Windows 安裝包只能在 Windows 機器上建置，步驟見第 4a 節。

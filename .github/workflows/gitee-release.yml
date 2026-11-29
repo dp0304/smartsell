@@ -1,0 +1,94 @@
+name: Gitee release sync
+
+# Copies a published GitHub release (its installers and latest-*.json) to the Gitee mirror's release for the same tag,
+# creating that release when it is missing (scripts/gitee-release.mjs, Gitee API v5). Nothing is rebuilt.
+#
+# - release.yml calls this after the owner presses Publish on a worker-v* draft (job "Gitee release"); re-run that job
+#   alone from the Actions page if Gitee was down.
+# - Run it by hand for any release that already exists: Actions → Gitee release sync → Run workflow → tag.
+#
+# Needs the repository secret GITEE_TOKEN (a Gitee personal access token with the user_info and projects scopes, of an
+# account that can write to the Gitee repository); without it the job only leaves a notice. The repository variable
+# GITEE_REPO overrides the target (default yueshutech/smartsell); GITEE_MAX_FILE_MB raises the per-file limit for GVP
+# projects (default 100). See docs/hub-setup.md §4.
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: The release tag, e.g. worker-v0.3.0
+        required: true
+        type: string
+    secrets:
+      GITEE_TOKEN:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'GitHub Release 的標籤 / tag of the GitHub release, e.g. worker-v0.3.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync to Gitee
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    concurrency:
+      group: gitee-release-${{ inputs.tag }}
+      cancel-in-progress: false
+    env:
+      TAG: ${{ inputs.tag }}
+      GITEE_REPO: ${{ vars.GITEE_REPO || 'yueshutech/smartsell' }}
+      GITEE_MAX_FILE_MB: ${{ vars.GITEE_MAX_FILE_MB || '100' }}
+    steps:
+      - name: GITEE_TOKEN
+        id: token
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$GITEE_TOKEN" ]; then
+            echo "::notice title=Gitee sync skipped::沒有設定倉庫的 secret GITEE_TOKEN，所以沒有同步到 Gitee。/ No GITEE_TOKEN secret: the release was not copied to Gitee. See docs/hub-setup.md §4."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._/-]{0,127}$'; then
+            echo "::error::Not a tag name: $TAG"
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.skip != 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.skip != 'true'
+        with:
+          node-version: '24.21.0'
+      - name: Download the GitHub release
+        if: steps.token.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,body,isDraft,isPrerelease,tagName > "$RUNNER_TEMP/github-release.json"; then
+            echo "::error::找不到已發布的 GitHub Release $TAG（草稿要先按 Publish）。/ No published GitHub release $TAG (publish the draft first)."
+            exit 1
+          fi
+          commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets"
+          ls -la "$RUNNER_TEMP/assets"
+      - name: Upload to Gitee
+        if: steps.token.outputs.skip != 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: >-
+          node scripts/gitee-release.mjs --tag "$TAG" --dir "$RUNNER_TEMP/assets"
+          --github-release "$RUNNER_TEMP/github-release.json" --commit "$COMMIT"
+          --repo "$GITEE_REPO" --github-repo "$GITHUB_REPOSITORY" --max-file-mb "$GITEE_MAX_FILE_MB"
