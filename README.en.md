@@ -58,6 +58,7 @@ The step-by-step manual with screenshots is [docs/user-guide.md](docs/user-guide
 - [SmartSell Worker](apps/connector-desktop/README.md): the Worker App, your own Chrome and the extension
 - [Owner's acceptance checklist](docs/restructure/phase1-owner-checklist.md): step-by-step checks on real machines and accounts
 - [Agent guide](docs/agent-guide.md): rules for the AI assistant
+- [Tutorial video script](docs/video-script.md): a five-minute walkthrough, scene by scene, with the web scenes recorded automatically
 
 ## Develop
 

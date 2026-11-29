@@ -65,6 +65,7 @@
 | [SmartSell Worker](apps/connector-desktop/README.md) | 使用者、開發者 | Worker App、你自己的 Chrome 與擴充功能 |
 | [主人實機驗收檢查表](docs/restructure/phase1-owner-checklist.md) | 上線前驗收 | 在真實機器與帳號上逐項確認 |
 | [Agent 工作指南](docs/agent-guide.md) | AI 助手 | 工具怎麼用、什麼要先問主人 |
+| [教學影片腳本](docs/video-script.md) | 錄影片的人 | 約 5 分鐘：每個場景的畫面與旁白，網頁畫面自動錄製 |
 | [第 1 階段設計](docs/restructure/phase1-design.md) | 開發者 | 流程、資料模型、MCP 工具、驗收（附錄 E 的決定優先） |
 | [核心技術方案](docs/restructure/core-automation-proposal.md) | 開發者 | 主人自己的 Chrome、遠端遙控、手機 |
 | [舊版部署與工作台](docs/legacy.md) | 既有使用者 | 第 2 階段之前保留的舊功能 |
