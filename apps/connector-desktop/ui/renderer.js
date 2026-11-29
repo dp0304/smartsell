@@ -219,6 +219,7 @@ function remoteCard(worker) {
     r.browser.enabled ? el('p', {}, '瀏覽器：Agent 可以在你的 Chrome（SmartSell 視窗）操作這些網站：', el('strong', { text: r.browser.sites.join('、') })) : null,
     r.browser.enabled && worker.browser?.mode !== 'own_chrome' ? el('p', { class: 'notice', text: '瀏覽器遙控需要「用我自己的 Chrome」。' }) : null,
     r.phone.enabled ? el('p', {}, '手機：Agent 可以在插在這台電腦的 Android 手機上操作這些 App：', el('strong', { text: r.phone.apps.join('、') })) : null,
+    r.phone.enabled && r.phone.adb_keyboard ? el('p', { class: 'muted', text: '手機輸入中文時，會把手機的鍵盤暫時切到 ADBKeyboard（要先裝在手機上），輸入完立刻切回原本的鍵盤。' }) : null,
     el('p', { class: 'muted', text: '在網頁的機器頁開關與修改。改東西之前 Agent 會先問你；遇到登入、驗證碼或付款畫面會停下來請你處理。' }));
 }
 

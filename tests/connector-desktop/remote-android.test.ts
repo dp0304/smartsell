@@ -4,7 +4,10 @@
 import assert from 'node:assert/strict';
 import { deflateSync, crc32 } from 'node:zlib';
 import { test } from 'node:test';
-import { ADB_MISSING, AndroidPhone, darkFraction, findAdb, inputTextArgument, looksProtected, parseDevices, parseUiDump, PhoneError, pngSize, systemAdb, type Adb } from '../../apps/connector-desktop/src/remote/android.ts';
+import {
+  ADB_KEYBOARD, ADB_KEYBOARD_MISSING, ADB_MISSING, AndroidPhone, base64Chunks, currentIme, darkFraction, findAdb, imeIds, inputTextArgument, looksProtected, NON_ASCII_OFF,
+  parseDevices, parseUiDump, PhoneError, pngSize, systemAdb, type Adb,
+} from '../../apps/connector-desktop/src/remote/android.ts';
 
 /** An RGBA PNG like `screencap -p`; 'black' keeps a bright status bar (the top 4 %) as a secure window would. */
 function png(width: number, height: number, fill: 'noise' | 'black', filter = 1) {
@@ -141,4 +144,192 @@ test('adb is found where an App opened from Finder or the Start menu cannot see 
   // No adb anywhere: the phone engine answers with what to install, not "spawn adb ENOENT".
   await assert.rejects(systemAdb('/nonexistent/smartsell-test/adb').run(['devices']),
     (error: PhoneError) => error.code === 'ADB_FAILED' && error.message === ADB_MISSING);
+});
+
+// ---------- Non-ASCII text through ADBKeyboard (design E58) ----------
+const GBOARD = 'com.google.android.inputmethod.latin/com.android.inputmethod.latin.LatinIME';
+const xmlText = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/**
+ * A phone whose `ime` and `settings` answer like Android's and whose ADBKeyboard commits ADB_INPUT_B64 broadcasts into
+ * the focused field — only while it is the selected input method, as the real app does.
+ */
+function imePhone(options: { installed?: boolean; enabled?: boolean; current?: string | null; allowed?: boolean; password?: boolean;
+  fail?: (command: string) => boolean; ignoreSetTo?: string } = {}) {
+  const calls: string[][] = [];
+  const state = {
+    installed: [GBOARD, ...(options.installed === false ? [] : [ADB_KEYBOARD.ime])],
+    enabled: new Set([GBOARD, ...(options.enabled ? [ADB_KEYBOARD.ime] : [])]),
+    current: options.current === undefined ? GBOARD : options.current,
+    field: '',
+  };
+  const xml = () => `UI hierchary dumped to: /dev/tty<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="0">
+<node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.xingin.xhs" content-desc="" clickable="false" enabled="true" focusable="false" bounds="[0,0][1080,2400]">
+<node index="1" text="${xmlText(state.field)}" resource-id="com.xingin.xhs:id/title" class="android.widget.EditText" package="com.xingin.xhs" content-desc="標題" clickable="true" enabled="true" focusable="true" focused="true" password="${options.password === true}" bounds="[40,120][900,220]" />
+</node></hierarchy>`;
+  const screen = png(108, 240, 'noise');
+  const adb: Adb = {
+    async run(args) {
+      calls.push(args);
+      if (args[0] === 'devices') return Buffer.from('List of devices attached\nR5CT12345   device usb:1-1 model:SM_A546E\n\n');
+      if (args.join(' ') === 'exec-out screencap -p') return screen;
+      if (args.join(' ') === 'exec-out uiautomator dump /dev/tty') return Buffer.from(xml());
+      const command = args.slice(1).join(' ');
+      if (options.fail?.(command)) throw new PhoneError('ADB_FAILED', 'error: closed');
+      const [tool, verb, ...rest] = args.slice(1);
+      const id = rest.at(-1)!;
+      if (command === 'ime list -a -s') return Buffer.from(`${state.installed.join('\n')}\n`);
+      if (command === 'ime list -s') return Buffer.from(`${[...state.enabled].join('\r\n')}\r\n`);
+      if (command === 'settings get secure default_input_method') return Buffer.from(`${state.current ?? 'null'}\n`);
+      if (tool === 'ime' && verb === 'enable') { if (state.installed.includes(id)) state.enabled.add(id); return Buffer.from(`Input method ${id}: now enabled\n`); }
+      if (tool === 'ime' && verb === 'disable') {
+        state.enabled.delete(id);
+        if (state.current === id) state.current = [...state.enabled][0] ?? null;
+        return Buffer.from(`Input method ${id}: now disabled\n`);
+      }
+      if (tool === 'ime' && verb === 'set') {
+        // Android prints the refusal and still exits 0, so only reading the setting back tells.
+        if (!state.enabled.has(id) || id === options.ignoreSetTo) return Buffer.from(`Unknown input method ${id} cannot be selected for user #0\n`);
+        state.current = id;
+        return Buffer.from(`Input method ${id} selected for user #0\n`);
+      }
+      if (tool === 'am' && verb === 'broadcast') {
+        assert.deepEqual(args.slice(1, 8), ['am', 'broadcast', '-a', 'ADB_INPUT_B64', '-p', 'com.android.adbkeyboard', '--es']);
+        assert.equal(args[8], 'msg');
+        if (state.current === ADB_KEYBOARD.ime) state.field += Buffer.from(args[9], 'base64').toString('utf8');
+        return Buffer.from('Broadcasting: Intent { act=ADB_INPUT_B64 flg=0x400000 pkg=com.android.adbkeyboard (has extras) }\nBroadcast completed: result=0\n');
+      }
+      if (tool === 'input' && verb === 'text') { state.field += rest[0].replaceAll('%s', ' ').replace(/\\(.)/g, '$1'); return Buffer.alloc(0); }
+      return Buffer.alloc(0);
+    },
+  };
+  const phone = new AndroidPhone({ adb, serial: 'R5CT12345', apps: () => ['com.xingin.xhs'], adbKeyboard: () => options.allowed ?? true, sleep: async () => {} });
+  /** The phone-changing commands, without the snapshot's own adb calls. */
+  const shell = () => calls.filter(args => args[0] === 'shell').map(args => args.slice(1).join(' '));
+  return { phone, calls, state, shell };
+}
+
+test('ADBKeyboard ids: ime list -s lines and the current input method ("null" when none) are parsed', () => {
+  assert.deepEqual(imeIds(`${GBOARD}\r\n${ADB_KEYBOARD.ime}\r\n\r\n`), [GBOARD, ADB_KEYBOARD.ime]);
+  assert.equal(currentIme(`${GBOARD}\n`), GBOARD);
+  assert.equal(currentIme('null\n'), null);
+  assert.equal(currentIme(''), null);
+  // The id and action ADBKeyboard documents (README and AdbIME.java); the text goes only to its package.
+  assert.deepEqual(ADB_KEYBOARD, { ime: 'com.android.adbkeyboard/.AdbIME', package: 'com.android.adbkeyboard', base64Action: 'ADB_INPUT_B64', project: 'https://github.com/senzhk/ADBKeyBoard' });
+});
+
+test('base64 chunks: short enough for old adb, never split a character, and decode back to the text one by one', () => {
+  const text = '新路亞實測 🎣 #fishing 夜釣 👨‍👩‍👧 '.repeat(30);
+  const chunks = base64Chunks(text, 64);
+  assert.ok(chunks.length > 10);
+  assert.ok(chunks.every(chunk => chunk.length <= 64 && /^[A-Za-z0-9+/]+=*$/.test(chunk)), 'shell-safe and within the limit');
+  const decoded = chunks.map(chunk => Buffer.from(chunk, 'base64').toString('utf8'));
+  assert.ok(decoded.every(part => !part.includes('�') && Buffer.from(part, 'utf8').toString('base64').length <= 64), 'each chunk is whole UTF-8');
+  assert.equal(decoded.join(''), text);
+  assert.deepEqual(base64Chunks('新魚餌'), [Buffer.from('新魚餌').toString('base64')]);
+  assert.deepEqual(base64Chunks(''), []);
+  assert.ok(base64Chunks('字'.repeat(2000)).every(chunk => chunk.length <= 600), 'the default stays under 600 characters per command');
+});
+
+test('Chinese text: remember the keyboard, enable and select ADBKeyboard, send base64, switch back and disable it again; the field reads back', async () => {
+  const { phone, shell, state } = imePhone();
+  const snap = await phone.snapshot();
+  const result = await phone.act({ kind: 'type', ref: snap.elements[0].ref, text: '新路亞實測 🎣' });
+  const b64 = Buffer.from('新路亞實測 🎣', 'utf8').toString('base64');
+  assert.deepEqual(shell(), [
+    'ime list -a -s', 'ime list -s', 'settings get secure default_input_method',
+    `ime enable ${ADB_KEYBOARD.ime}`, `ime set ${ADB_KEYBOARD.ime}`, 'settings get secure default_input_method',
+    'input tap 470 170',
+    `am broadcast -a ADB_INPUT_B64 -p com.android.adbkeyboard --es msg ${b64}`,
+    `ime set ${GBOARD}`, `ime disable ${ADB_KEYBOARD.ime}`, 'settings get secure default_input_method',
+  ]);
+  assert.equal(state.current, GBOARD, 'the owner\'s keyboard is back');
+  assert.ok(!state.enabled.has(ADB_KEYBOARD.ime), 'ADBKeyboard is disabled again, as it was');
+  assert.deepEqual(result.typed, { method: 'adb_keyboard', keyboard_restored: true, field_text: '新路亞實測 🎣', matches: true });
+  assert.equal(result.warning, undefined);
+});
+
+test('long text goes in several broadcasts; an owner who keeps ADBKeyboard enabled or selected is left as they were', async () => {
+  const text = '這支新路亞在夜釣時的表現很穩定，'.repeat(40);   // 640 characters, 1920 bytes of UTF-8
+  const enabled = imePhone({ enabled: true });
+  const result = await enabled.phone.act({ kind: 'type', text });
+  assert.equal(enabled.shell().filter(command => command.startsWith('am broadcast')).length, base64Chunks(text).length);
+  assert.ok(base64Chunks(text).length >= 4);
+  assert.equal(enabled.state.field, text);
+  assert.equal(result.typed?.matches, true);
+  assert.ok(!enabled.shell().some(command => command.startsWith('ime enable') || command.startsWith('ime disable')), 'already enabled: not touched');
+  assert.equal(enabled.state.current, GBOARD);
+
+  const selected = imePhone({ enabled: true, current: ADB_KEYBOARD.ime });
+  await selected.phone.act({ kind: 'type', text: '夜釣' });
+  assert.ok(!selected.shell().some(command => /^ime (enable|set|disable)/.test(command)), 'already the keyboard: no switch, no restore');
+  assert.equal(selected.state.current, ADB_KEYBOARD.ime);
+  assert.equal(selected.state.field, '夜釣');
+});
+
+test('ASCII text still uses input text and never touches the keyboard, even with ADBKeyboard allowed', async () => {
+  const { phone, shell } = imePhone();
+  const result = await phone.act({ kind: 'type', text: 'fishing lure' });
+  assert.deepEqual(shell(), ['input text fishing%slure']);
+  assert.deepEqual(result.typed, { method: 'input_text', field_text: 'fishing lure', matches: true });
+});
+
+test('the keyboard is switched back even when typing fails half-way, and the error says what may be in the field', async () => {
+  let broadcasts = 0;
+  const { phone, shell, state } = imePhone({ fail: command => command.startsWith('am broadcast') && ++broadcasts === 2 });
+  const text = '夜'.repeat(400);   // 1200 bytes: three broadcasts
+  await assert.rejects(phone.act({ kind: 'type', text }), (error: PhoneError) => error.code === 'ADB_KEYBOARD_FAILED'
+    && /stopped after 1 of 3 parts/.test(error.message) && /take a snapshot/.test(error.message));
+  assert.deepEqual(shell().slice(-3), [`ime set ${GBOARD}`, `ime disable ${ADB_KEYBOARD.ime}`, 'settings get secure default_input_method']);
+  assert.equal(state.current, GBOARD);
+  assert.ok(!state.enabled.has(ADB_KEYBOARD.ime));
+});
+
+test('a phone that refuses to switch: nothing is typed, the keyboard is checked and restored, and the error says what to try', async () => {
+  const { phone, shell, state } = imePhone({ ignoreSetTo: ADB_KEYBOARD.ime });
+  await assert.rejects(phone.act({ kind: 'type', text: '夜釣' }), (error: PhoneError) => error.code === 'ADB_KEYBOARD_FAILED'
+    && /Nothing was typed/.test(error.message) && /USB debugging \(Security settings\)/.test(error.message) && error.message.length <= 500);
+  assert.ok(!shell().some(command => command.startsWith('am broadcast')));
+  assert.equal(state.field, '');
+  assert.equal(state.current, GBOARD);
+  assert.ok(!state.enabled.has(ADB_KEYBOARD.ime), 'enabled for the attempt, disabled again');
+});
+
+test('the owner\'s keyboard cannot be selected again: the text is typed and the snapshot carries a warning for the owner', async () => {
+  const { phone, state } = imePhone({ fail: command => command === `ime set ${GBOARD}` || command.startsWith('ime disable') });
+  const result = await phone.act({ kind: 'type', text: '夜釣' });
+  assert.equal(state.field, '夜釣');
+  assert.equal(result.typed?.keyboard_restored, false);
+  assert.match(result.warning ?? '', /could not be switched back to com\.google\.android\.inputmethod\.latin.*ADBKeyboard shows no keys.*keyboard settings/);
+});
+
+test('ADBKeyboard missing: a clear error says how to install it and that ASCII still works; the keyboard is not touched', async () => {
+  const { phone, shell } = imePhone({ installed: false });
+  await assert.rejects(phone.act({ kind: 'type', text: '新魚餌' }), (error: PhoneError) => error.code === 'ADB_KEYBOARD_MISSING' && error.message === ADB_KEYBOARD_MISSING);
+  assert.deepEqual(shell(), ['ime list -a -s']);
+  assert.match(ADB_KEYBOARD_MISSING, /github\.com\/senzhk\/ADBKeyBoard\/releases/);
+  assert.match(ADB_KEYBOARD_MISSING, /adb install/);
+  assert.match(ADB_KEYBOARD_MISSING, /keyboard settings/);
+  assert.match(ADB_KEYBOARD_MISSING, /ASCII text still works/);
+  assert.ok(ADB_KEYBOARD_MISSING.length <= 500, 'the hub keeps 500 characters of a Worker error');
+});
+
+test('ADBKeyboard not allowed for this machine (off by default): non-ASCII is refused before any adb command', async () => {
+  const { phone, shell } = imePhone({ allowed: false });
+  await assert.rejects(phone.act({ kind: 'type', text: '新魚餌' }), (error: PhoneError) => error.code === 'TEXT_NOT_SUPPORTED' && error.message === NON_ASCII_OFF);
+  assert.deepEqual(shell(), []);
+  // A Worker that predates the setting (no adbKeyboard option) behaves the same.
+  const { phone: old, calls } = fakePhone();
+  await assert.rejects(old.act({ kind: 'type', text: '新魚餌' }), (error: PhoneError) => error.code === 'TEXT_NOT_SUPPORTED');
+  assert.equal(calls.filter(args => args[0] === 'shell').length, 0);
+  assert.ok(NON_ASCII_OFF.length <= 500 && /ASCII text still works/.test(NON_ASCII_OFF));
+});
+
+test('read back: a password field is not read; the uiautomator dump lists editable fields with their whole text', async () => {
+  const { phone } = imePhone({ password: true });
+  const result = await phone.act({ kind: 'type', text: '密碼' });
+  assert.deepEqual(result.typed, { method: 'adb_keyboard', keyboard_restored: true, field_text: null, matches: null });
+  const long = 'x'.repeat(300);
+  const { fields } = parseUiDump(`<node class="android.widget.EditText" text="${long}" focused="true" enabled="true" bounds="[0,0][10,10]" />`);
+  assert.deepEqual(fields, [{ box: [0, 0, 10, 10], text: long, focused: true, password: false }]);
 });

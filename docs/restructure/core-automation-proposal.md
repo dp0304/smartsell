@@ -123,7 +123,7 @@
   - 互動式：主人打開 Agent 時，用遙控工具 `phone_snapshot`、`phone_act`，由 Agent 自己的視覺模型決定點哪裡；
   - 無人值守：排程任務由 Worker 用 Midscene 搭配視覺模型執行。模型可選雲端的豆包 Seed、Qwen3-VL，或本地的 AutoGLM-Phone-9B、GUI-Owl-8B（需要 GPU）。
 - **交還主人**：遇到登入、驗證碼、付款、`FLAG_SECURE` 畫面（截圖會是全黑）時，一律停下來通知主人。
-- **中文輸入**：優先用 yadb 或剪貼簿貼上。ADB Keyboard 是 GPL-2.0，而且會切換手機的輸入法，避免使用。
+- **中文輸入**：優先用 yadb 或剪貼簿貼上。ADB Keyboard 是 GPL-2.0，而且會切換手機的輸入法，避免使用。**更新（2026-11-29，phase1-design E58）：**互動式遙控先以 ADBKeyboard 提供中文輸入，但只在主人自己把它裝到手機、並在機器頁逐台開啟時使用；SmartSell 不附帶、不安裝它，只透過 adb 的 `ime` 與 `am broadcast` 和它溝通，每次輸入後切回主人原本的輸入法。yadb 或剪貼簿貼上仍是之後不切換輸入法的選項。
 - **iPhone**：要在 Mac 上用 Xcode 簽署測試代理程式，手機要開「開發者模式」。用免費帳號簽署的描述檔 7 天就會過期，建議用付費開發者帳號。所以 Android 先上，iPhone 以 Mac 輔助的測試版提供。
 - **風險**：
   - App 可能偵測 ADB 或開發者選項，對抖音、小紅書的實際影響尚未驗證；
@@ -186,7 +186,7 @@
   - 每台機器預設關閉，只有人能在網頁開啟並列出允許的網站；Worker 也照同一份清單擋，連結或轉址離開範圍就停。
   - 快照＝截圖（MCP image 區塊）＋可見文字＋可互動元素（ref 只到下一次快照前有效）。
   - 驗證：E2E 從 MCP 到主人 Chrome 的模擬電商後台改庫存並讀回；真實模型（Claude Code，`pnpm manual-client-check -- --prompt P3 --client claude`）7 次呼叫、0 錯誤完成並自己讀回確認。
-- **第 5 步部分完成**：`phone_act` 與 Android 引擎（只用 adb；mobilecli 因 FSL-1.1 授權不用）：截圖、uiautomator 元素、點擊、滑動、輸入（只收英數）、按鍵、開允許的 App，受保護畫面交還主人。這裡沒有實體手機，只以模擬 adb 驗證每一條指令；要主人插一支 Android 手機試跑一次小紅書（停在發布前）。中文輸入（scrcpy server 剪貼簿）與無人值守（第 6 步）還沒做。
+- **第 5 步部分完成**：`phone_act` 與 Android 引擎（只用 adb；mobilecli 因 FSL-1.1 授權不用）：截圖、uiautomator 元素、點擊、滑動、輸入（只收英數）、按鍵、開允許的 App，受保護畫面交還主人。這裡沒有實體手機，只以模擬 adb 驗證每一條指令；要主人插一支 Android 手機試跑一次小紅書（停在發布前）。中文輸入改以主人自行安裝、逐台開啟的 ADBKeyboard 提供（phase1-design E58，同樣只以模擬 adb 驗證）；無人值守（第 6 步）還沒做。
 
 ## 9. 主人的決定（2026-11-25）
 

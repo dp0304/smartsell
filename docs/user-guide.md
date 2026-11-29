@@ -278,7 +278,15 @@ AI 助手也能暫停（例如你說「先暫停 Win-C」），但**恢復只能
 
 1. 在那台電腦安裝 adb：macOS `brew install android-platform-tools`；Windows `winget install Google.PlatformTools`。
 2. 手機開啟「開發人員選項 → USB 偵錯」，用 USB 接上那台電腦，手機跳出「允許 USB 偵錯嗎？」時按「允許」（建議勾「一律允許」）。
-3. 目前只能輸入英文、數字與符號；需要輸入中文時，AI 助手會請你在手機上自己打。
+3. adb 本身只能輸入英文、數字與符號。沒有做下面的設定時，需要輸入中文，AI 助手會請你在手機上自己打。
+
+**讓 AI 助手在手機上輸入中文（選用，每台機器分開開啟）：**
+
+1. 在手機安裝 **[ADBKeyboard](https://github.com/senzhk/ADBKeyBoard)**：這是第三方的開源輸入法（GPL-2.0 授權，SmartSell 不附帶、也不替你安裝）。從它的 [Releases](https://github.com/senzhk/ADBKeyBoard/releases) 下載 APK，在那台電腦執行 `adb install <下載的檔名>.apk`。
+2. 不必自己切換鍵盤：SmartSell 需要時會透過 adb 啟用它。你也可以先在手機的「設定 → 語言與輸入 → 螢幕鍵盤」啟用。
+3. 在網頁的機器頁 → 遙控，勾選 **允許暫時切換到 ADBKeyboard 輸入中文**（預設關閉），按 **儲存**。
+
+之後 AI 助手要輸入中文或表情符號時，Worker 會記住你原本的鍵盤、把手機的鍵盤暫時切到 ADBKeyboard、輸入完立刻切回來（輸入失敗也會切回），再從畫面讀回欄位確認。切換的那幾秒，手機上看不到鍵盤是正常的。英文、數字一律照原本的方式輸入，不會切換鍵盤。
 
 ## 10. 更新
 
@@ -309,6 +317,10 @@ cd ~/smartsell && pnpm hub:update
 | AI 助手說「這台機器沒有開啟遙控」 | 遙控預設關閉 | 在網頁的機器頁開啟並列出允許的網站或 App（第 9 節）。 |
 | 手機遙控說找不到 adb | 那台電腦沒有 Android platform-tools | 照第 9 節安裝 adb，裝好後重試即可。 |
 | 手機遙控說手機未授權 | 手機沒按「允許 USB 偵錯」 | 拔掉重插，在手機上按「允許」。 |
+| AI 助手說手機不能輸入中文 | 機器頁沒有勾選「允許暫時切換到 ADBKeyboard 輸入中文」 | 照第 9 節安裝 ADBKeyboard 並勾選；或那段文字由你在手機上打。英文、數字照常可以輸入。 |
+| AI 助手說手機沒有安裝 ADBKeyboard | 勾選了，但手機上沒有這個 App | 照第 9 節下載 APK，用 `adb install` 裝到手機，再請它重試。 |
+| 手機切換到 ADBKeyboard 失敗 | 小米、OPPO、vivo 等手機要另外允許 adb 改設定 | 在手機的「開發人員選項」開啟「USB 偵錯（安全性設定）」之類的選項，或先在鍵盤設定啟用 ADBKeyboard。 |
+| 手機的鍵盤沒有按鍵（停在 ADBKeyboard） | Worker 切回原本的鍵盤時失敗（AI 助手會告訴你） | 到手機的「設定 → 語言與輸入 → 螢幕鍵盤」選回你的鍵盤。 |
 | 更新後 Worker 一直離線（macOS） | 鑰匙圈提示被拒絕 | 到那台電腦打開 Worker，提示出現時按「永遠允許」。 |
 | 中樞網址打不開 | 這台裝置不在 tailnet，或中樞沒在執行 | 確認 Tailscale 已連線；在中樞執行 `pnpm hub:doctor`，照輸出處理。 |
 
@@ -327,7 +339,7 @@ cd ~/smartsell && pnpm hub:update
 
 - **發文平台**：X 與 TikTok 的影片貼文。其他平台與成效數據還沒有。
 - **瀏覽器**：Google Chrome（建議用你自己的 Chrome；也可以每個帳號一個獨立 Chrome 設定檔）。
-- **手機**：只有遙控（Android，透過 adb），只能輸入英數；排程發到手機 App、iPhone 都還沒有。
+- **手機**：只有遙控（Android，透過 adb）；輸入中文要你在手機安裝 ADBKeyboard 並在機器頁開啟（第 9 節），否則只能輸入英數。排程發到手機 App、iPhone 都還沒有。
 - **安裝包**：沒有 Apple Developer ID 與 Windows 程式碼簽章，第一次打開時系統會提醒（照第 4 節處理）。
 - **部署**：每個人或每個團隊自己架一台中樞；沒有雲端代管版本。
 - **平台改版**：X 或 TikTok 改版時，試跑可能停在「頁面可能改版」。更新 SmartSell（`pnpm hub:update`）後 Worker 會在下一次心跳拿到新的頁面設定，不必重裝。

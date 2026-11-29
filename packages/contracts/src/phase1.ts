@@ -525,14 +525,15 @@ export interface MediaRecentItem { media_id: string; filename: string; kind: 'vi
 /**
  * What the owner allowed on one machine (human-only: hub_machines_remote_control). Off by default. The browser works in
  * the owner's own Chrome (own-Chrome mode, E49) and only on `sites` (host or its subdomains, https); a phone only in
- * `apps` (Android package names).
+ * `apps` (Android package names). `phone.adb_keyboard` (E58, off by default; absent from hubs before E58): the Worker may
+ * switch the phone's keyboard to ADBKeyboard for one `type` step to type non-ASCII text, and switches it back.
  */
 export interface RemoteControlSettings {
   browser: { enabled: boolean; sites: string[] };
-  phone: { enabled: boolean; apps: string[] };
+  phone: { enabled: boolean; apps: string[]; adb_keyboard?: boolean };
   updated_at: string | null;
 }
-export const REMOTE_CONTROL_OFF: RemoteControlSettings = { browser: { enabled: false, sites: [] }, phone: { enabled: false, apps: [] }, updated_at: null };
+export const REMOTE_CONTROL_OFF: RemoteControlSettings = { browser: { enabled: false, sites: [] }, phone: { enabled: false, apps: [], adb_keyboard: false }, updated_at: null };
 /** What a Worker can do right now, sent with every remote poll. */
 export interface RemoteCapabilities { browser: boolean; phones: { serial: string; model: string | null; state: string }[] }
 export type RemoteTarget = 'browser' | 'phone';

@@ -110,7 +110,8 @@ function remoteView(ctx: Context, machineId: string) {
   const capabilities = broker.capabilities(ctx.workspaceId, machineId);
   return {
     browser: settings.browser.enabled ? { allowed_sites: settings.browser.sites, ready: listening && capabilities?.browser === true } : null,
-    phone: settings.phone.enabled ? { allowed_apps: settings.phone.apps, phones: listening ? capabilities?.phones ?? [] : [] } : null,
+    // adb_keyboard (E58): type may also send non-ASCII text (Chinese, emoji) through ADBKeyboard on the phone.
+    phone: settings.phone.enabled ? { allowed_apps: settings.phone.apps, adb_keyboard: settings.phone.adb_keyboard === true, phones: listening ? capabilities?.phones ?? [] : [] } : null,
   };
 }
 

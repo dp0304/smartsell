@@ -42,7 +42,9 @@ const descriptions: Record<HubToolName, string> = {
   browser_act: 'One step in a browser_open session: snapshot, click (ref, or x,y in page pixels = screenshot pixels / screenshot.scale), type (with a ref it replaces the text in that field unless append; without a ref it types at the cursor; submit presses Enter), press, scroll, back, wait or close. '
     + 'Answers with a fresh snapshot; refs are valid only until the next one. Before a step that changes something (save, submit, send, delete, publish) the owner did not explicitly ask for, tell the owner exactly what and wait for a yes; read the result back after it. '
     + 'Stop and hand over to the owner on sign-in, captcha, 2FA or payment screens.',
-  phone_act: 'Look at and act on the Android phone plugged into that machine: snapshot, tap, long_press, swipe, type (ASCII only), key, launch (an allowed app) or wait. Prefer refs; x,y are screen pixels = screenshot pixels / screenshot.scale. '
+  phone_act: 'Look at and act on the Android phone plugged into that machine: snapshot, tap, long_press, swipe, type, key, launch (an allowed app) or wait. Prefer refs; x,y are screen pixels = screenshot pixels / screenshot.scale. '
+    + 'type sends ASCII as is; other text (Chinese, emoji) only where machines_list shows phone.adb_keyboard: true, through the ADBKeyboard app the owner installed (the phone\'s keyboard is switched for that step and back). '
+    + 'After type, check typed.matches; if there is a warning, tell the owner. '
     + 'Answers with a fresh snapshot (screenshot and elements with refs). Same rules as browser_act. PROTECTED_SCREEN (payment, sign-in): hand it to the owner.',
 };
 
@@ -127,6 +129,22 @@ function remoteTarget(ctx: Context, machineId: string, target: 'browser' | 'phon
   return { workspaceId: ctx.workspaceId, deviceId: String(device.id), settings };
 }
 
+/**
+ * What to tell the owner, in their language, when the phone cannot type the text (E58). The Worker's message (English,
+ * for the Agent) stays as it is.
+ */
+export const PHONE_OWNER_MESSAGES: Record<string, string> = {
+  TEXT_NOT_SUPPORTED: '手機遙控只能直接輸入英文、數字與符號。要讓 Agent 輸入中文，請在手機安裝 ADBKeyboard，再到網頁的機器頁 → 遙控勾選「允許暫時切換到 ADBKeyboard 輸入中文」；或者這段文字由你在手機上自己打。',
+  ADB_KEYBOARD_MISSING: '這支手機還沒有安裝 ADBKeyboard，Agent 沒辦法輸入中文。請從 https://github.com/senzhk/ADBKeyBoard/releases 下載 APK 安裝到手機（例如在那台電腦執行 adb install <檔名>.apk）；不必自己切換鍵盤，SmartSell 會透過 adb 啟用它。英文、數字仍然可以直接輸入。',
+  ADB_KEYBOARD_FAILED: '手機沒有切換到 ADBKeyboard，或輸入到一半停了。請看一下手機上的欄位；小米、OPPO、vivo 等手機要在開發人員選項另外開啟「USB 偵錯（安全性設定）」之類的選項，或在手機的鍵盤設定啟用 ADBKeyboard 後再試。',
+};
+
+/** A Worker refusal from phone_act with the owner's message added (the broker turned it into a Problem). */
+export function withPhoneOwnerMessage(error: unknown) {
+  if (!(error instanceof Problem) || !PHONE_OWNER_MESSAGES[error.code]) return error;
+  return new Problem(error.status, error.code, error.message, { ...(error.details ?? {}), owner_message: PHONE_OWNER_MESSAGES[error.code] });
+}
+
 /** A snapshot's screenshot leaves the JSON and becomes an MCP image block (mcp-streamable `_image`). */
 function withImage(result: Data): Data {
   const shot = result.screenshot as { mime?: unknown; base64?: unknown } | undefined;
@@ -205,8 +223,9 @@ export function createHubTools(deps: HubToolDeps) {
         case 'phone_act': {
           const target = await deps.read(principal, ctx => remoteTarget(ctx, String(args.machine_id), 'phone'));
           const action = args.action as Data;
-          return withImage(await remote().submit(target.workspaceId, target.deviceId, 'phone', action.kind === 'snapshot' ? { op: 'snapshot' } : { op: 'act', action },
-            { ...(typeof args.serial === 'string' && { serial: args.serial }) }));
+          const outcome = await remote().submit(target.workspaceId, target.deviceId, 'phone', action.kind === 'snapshot' ? { op: 'snapshot' } : { op: 'act', action },
+            { ...(typeof args.serial === 'string' && { serial: args.serial }) }).catch(error => { throw withPhoneOwnerMessage(error); });
+          return withImage(outcome);
         }
         case 'channel_check': {
           const first = data(await deps.operation(principal, 'hub_channels_check', { body: {}, params: { id: String(args.channel_id) }, query: {} }));

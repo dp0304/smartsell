@@ -529,9 +529,11 @@ Windows 筆電：這個測試的模擬環境目前只在 macOS（與 Linux）上
 4. 對 AI 助手說：「在 Mac-B 的手機打開小紅書，把首頁畫面給我看，不要發任何東西。」
 5. 再說：「打開手機的設定 App」（不在清單）。
 
-**成功的樣子：**第 4 步回報首頁畫面；第 5 步被拒絕（`APP_NOT_ALLOWED`），手機回到主畫面；遇到付款或受保護的畫面時它停下來請你處理。目前只能輸入英數，需要中文時它會請你在手機上打。
+6. （選做，中文輸入，E58）先不要勾選中文輸入，請它在小紅書的搜尋欄輸入「新路亞」：它應該說手機不能輸入中文，並請你開啟或自己打。然後在手機安裝 [ADBKeyboard](https://github.com/senzhk/ADBKeyBoard/releases)（`adb install <檔名>.apk`），機器頁「遙控」勾選「允許暫時切換到 ADBKeyboard 輸入中文」並儲存，再請它輸入一次（只輸入，不要搜尋或發布）。
 
-**失敗時：**「找不到 adb」→ 第 1 步，裝好後重試即可；`UNAUTHORIZED` → 在手機上按「允許 USB 偵錯」；`NO_DEVICE` → 換一條傳輸線或 USB 埠，再看 `adb devices`。
+**成功的樣子：**第 4 步回報首頁畫面；第 5 步被拒絕（`APP_NOT_ALLOWED`），手機回到主畫面；遇到付款或受保護的畫面時它停下來請你處理。第 6 步：沒勾選時回 `TEXT_NOT_SUPPORTED`；勾選後搜尋欄出現「新路亞」、它回報 `typed.matches: true`，而且手機的鍵盤在輸入後回到你原本用的那一個（在 Mac-B 執行 `adb shell settings get secure default_input_method` 會是你原本的鍵盤，不是 `com.android.adbkeyboard/.AdbIME`）。
+
+**失敗時：**「找不到 adb」→ 第 1 步，裝好後重試即可；`UNAUTHORIZED` → 在手機上按「允許 USB 偵錯」；`NO_DEVICE` → 換一條傳輸線或 USB 埠，再看 `adb devices`；`ADB_KEYBOARD_MISSING` → APK 沒裝好，`adb shell ime list -a -s` 應該列出 `com.android.adbkeyboard/.AdbIME`；`ADB_KEYBOARD_FAILED` → 小米等手機要在開發人員選項開啟「USB 偵錯（安全性設定）」。
 
 ---
 

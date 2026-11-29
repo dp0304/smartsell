@@ -106,7 +106,8 @@ export class RemoteAgent {
     if (!serial) throw new PhoneError('NO_DEVICE', devices.length ? `Several phones are connected (${devices.map(device => device.serial).join(', ')}); pass serial.` : 'No phone is connected to this machine.');
     let phone = this.#phones.get(serial);
     if (!phone) {
-      phone = new AndroidPhone({ adb: this.options.adb, serial, apps: () => this.#settings?.phone.apps ?? [], encode: this.options.encodePhone, sleep: ms => this.options.sleep(ms) });
+      phone = new AndroidPhone({ adb: this.options.adb, serial, apps: () => this.#settings?.phone.apps ?? [],
+        adbKeyboard: () => this.#settings?.phone.adb_keyboard === true, encode: this.options.encodePhone, sleep: ms => this.options.sleep(ms) });
       this.#phones.set(serial, phone);
     }
     const command = envelope.command as { op?: string; action?: unknown };
