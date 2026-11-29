@@ -157,9 +157,10 @@ describe('session transfer between two stand-in Workers', { skip: ownChromeUnava
   });
 
   test('a dedicated profile\'s cookie store (CDP): written on the target, read back on a source, only the platform\'s cookies', async () => {
+    // CI points SMARTSELL_CHROME_PATH at the runner's Google Chrome: Playwright's Chromium has no usable sandbox there.
     const { chromium } = require('@playwright/test') as { chromium: { executablePath(): string } };
     const root = mkdtempSync(join(tmpdir(), 'ss-transfer-profiles-'));
-    const profiles = new Profiles({ root, launch: chromeLauncher({ headless: true, allowUrl: () => false, sleep: ms => sleep(ms), executable: async () => chromium.executablePath() }) });
+    const profiles = new Profiles({ root, launch: chromeLauncher({ headless: true, allowUrl: () => false, sleep: ms => sleep(ms), executable: async () => process.env.SMARTSELL_CHROME_PATH || chromium.executablePath() }) });
     try {
       const task = { transfer_id: 'tr-local', provider: 'x', profile_key: 'ch-transfer-e2e', expires_at: new Date(Date.now() + 600_000).toISOString() } as SessionTransferTask;
       const store = new ProfileCookies(profiles);
