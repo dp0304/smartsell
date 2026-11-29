@@ -31,6 +31,7 @@ pnpm dev                        # API 127.0.0.1:3401，Web 127.0.0.1:5173
 | `pnpm verify` | 和 CI 相同：需求檢查、建置、全部測試 |
 
 - 設計以 [`docs/restructure/phase1-design.md`](docs/restructure/phase1-design.md) 為準；改變行為時一併更新設計文件（附錄 E 記錄決定）。
+- 改到驅動或發文流程時，照 [AGENTS.md](AGENTS.md) 的循環：單元測試 → fixture 測試 → 主人在實機執行 `pnpm live-check`（只試跑，從不按「發布」，見[操作手冊 8.8](docs/user-guide.md#88-實機檢查一次試跑所有帳號pnpm-live-check)）。
 - 每個修正都要有能證明它的測試，放在該模組旁邊或 `tests/` 對應的資料夾。
 - 介面文字以繁體中文為主，英文放在 `apps/web/src/i18n.ts`。給使用者看的錯誤訊息要說「發生什麼事、要怎麼做」，不要只給代碼。
 - commit 訊息沿用 `git log` 的格式（`feat:`、`fix:`、`docs:`，後面用中文說明）。

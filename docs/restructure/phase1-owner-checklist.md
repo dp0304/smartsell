@@ -313,6 +313,21 @@ Mac-B：`sudo shutdown -r now`；Win-C：`Restart-Computer`。重開機並登入
 
 **失敗時：**試跑停在 `login_expired`／`captcha` → 到那台機器的 SmartSell Chrome 視窗處理後再試跑；`DRY_RUN_IN_PROGRESS` → 等上一次結束；`MACHINE_BINDING_REQUIRED` → 帳號還沒綁機器，回第 4 步。
 
+### 5.1 一次檢查所有帳號：`pnpm live-check`（E51）
+
+**在哪台機器：**中樞（`~/smartsell`），或任何有 SmartSell 原始碼、已加入 tailnet 的電腦。
+
+```bash
+cd ~/smartsell && pnpm live-check -- --hub https://<中樞>.ts.net --user <你的使用者名稱>
+echo $?
+```
+
+輸入你登入網頁的密碼（不會顯示；開了兩步驟登入時再輸入驗證碼）。它**從不按「發布」**：每個帳號各試跑一次，停在「發布」前並捨棄草稿。文案的標記 `SS-LIVE-<執行編號>` 只出現在撰寫視窗，草稿捨棄後就不見了。
+
+**成功的樣子：**最後一行是「通過 2、要你處理 0、失敗 0、略過 0」，`echo $?` 印出 `0`；`live-check/<執行編號>/report.md` 每個帳號都是 `PASS_VERIFIED`，「文案讀回：一致」「草稿捨棄：已確認」，每個帳號的截圖資料夾有發布前（`before_submit`）與捨棄後（`after_discard`）兩張；X 與 TikTok 上都沒有新貼文或草稿。
+
+**失敗時：**照 `report.md` 每個帳號的「要怎麼做」處理後再執行一次。`FAIL`，或 `NEEDS_ATTENTION` 標了後備選擇器（`fallback_selector`）→ 把整個 `live-check/<執行編號>/` 資料夾交給開發端，照上面的選擇器校準；`SKIPPED` → 原因寫在旁邊（沒登入、機器離線、沒綁機器…）；結束碼 `2` → 網址或帳號密碼不對，或所有帳號都被略過。報告說草稿沒有捨棄時，到那台機器的 SmartSell Chrome 視窗關掉撰寫視窗並選「捨棄」，**不要按「發布」**。
+
 ---
 
 ## 第 6 步：第一次真實發布（低風險）
@@ -540,6 +555,7 @@ Windows 筆電：這個測試的模擬環境目前只在 macOS（與 Linux）上
 - 中樞：`pnpm hub:doctor` 的完整輸出、`<中樞資料夾>/status.json`、`<中樞資料夾>/logs/` 中當天的檔案。
 - 貼文：貼文頁網址與時間軸截圖（貼文頁顯示的內容不含帳號密碼）。
 - 機器：Worker App 的畫面截圖、「機器」頁的「最近一次試跑步驟」。
+- 實機檢查：整個 `live-check/<執行編號>/` 資料夾（`report.md`、`report.json` 與截圖；截圖有帳號畫面，分享前先看過）。
 - 真實模型測試：`tests/real-model/results/<時間>-<client>.json` 與 `$TMPDIR/smartsell-real-model/<時間>-<client>/`。
 - 不要附：`hub.env`、`~/.codex/auth.json`、任何 token 或密碼。
 
@@ -557,6 +573,7 @@ Windows 筆電：這個測試的模擬環境目前只在 macOS（與 Linux）上
 | 4.0 | 你自己的 Chrome：擴充功能已連上，navigator.webdriver 為 false（Mac-B、Win-C） | | | |
 | 4 | X、TikTok 登入，檢查登入為已登入，direct 與風險確認 | | | |
 | 5 | 試跑通過；選擇器沒有走後備（或已校準並 `hub:update`） | | | |
+| 5.1 | `pnpm live-check`：每個帳號 PASS_VERIFIED、結束碼 0、平台上沒有新貼文或草稿 | | | |
 | 6 | 第一次真實發布：5 分鐘內網址回來、五頁一致、手機收到 | | | |
 | 7.1 | Codex 主人原句：問一次文案、一次排好、明天 9:00 準時發出 | | | |
 | 7.2 | M5：`pnpm real-model-check -- --client codex` 結果 `GATE PASSED`，結果檔已存 | | | |
