@@ -41,6 +41,8 @@ export interface RuntimeEvents {
   // Additive (not in frozen C11):
   on(event: 'connection', fn: (e: ConnectionEvent) => void): Unsubscribe;
   on(event: 'jobs_changed', fn: (e: { jobs: LocalJobView[] }) => void): Unsubscribe;
+  /** E57: the machine proxy's settings, status or test result changed (the App re-renders its proxy card). */
+  on(event: 'proxy_changed', fn: (e: Record<string, never>) => void): Unsubscribe;
 }
 
 type EventMap = {
@@ -51,6 +53,7 @@ type EventMap = {
   update_available: [UpdateAvailableEvent];
   connection: [ConnectionEvent];
   jobs_changed: [{ jobs: LocalJobView[] }];
+  proxy_changed: [Record<string, never>];
 };
 
 /** Event hub shared by Supervisor and JobRunner. Listener errors never reach the runtime. */

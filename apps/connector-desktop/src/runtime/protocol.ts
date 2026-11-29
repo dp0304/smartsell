@@ -4,7 +4,10 @@
 import {
   DeviceHttpError, DeviceNetworkError, DeviceProtocolClient, type ChannelSelection, type ChannelRegistration, type DeviceExchange,
 } from '../../../connector/src/device-client.ts';
-import type { ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Request, HeartbeatV2Response, JobReport, RemoteNextRequest, RemoteNextResponse, RemoteResultRequest } from './contracts.ts';
+import type {
+  ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Request, HeartbeatV2Response, JobReport, MachineProxyReport, MachineTasksRequest, MachineTasksResponse,
+  RemoteNextRequest, RemoteNextResponse, RemoteResultRequest, SessionTransferStep, SessionTransferStepResponse,
+} from './contracts.ts';
 import { parseServerTime, type HubClock } from './clock.ts';
 
 export type HubErrorKind =
@@ -70,6 +73,10 @@ export interface HubApi {
   /** E50 remote control: long poll for the next command, then the answer. Optional on test fakes. */
   remoteNext?(body: RemoteNextRequest): Promise<RemoteNextResponse>;
   remoteResult?(body: RemoteResultRequest): Promise<{ accepted: boolean }>;
+  /** E57 session transfer and machine proxy. Optional on test fakes. */
+  machineTasksNext?(body: MachineTasksRequest, signal?: AbortSignal): Promise<MachineTasksResponse>;
+  sessionTransferStep?(body: SessionTransferStep): Promise<SessionTransferStepResponse>;
+  machineProxyReport?(body: MachineProxyReport): Promise<unknown>;
 }
 
 export class HubProtocol implements HubApi {
@@ -128,6 +135,15 @@ export class HubProtocol implements HubApi {
   }
   remoteResult(body: RemoteResultRequest) {
     return this.#exchange(() => this.client.remoteResult(body, this.timeouts.request * 3));
+  }
+  machineTasksNext(body: MachineTasksRequest, signal?: AbortSignal) {
+    return this.#exchange(() => this.client.machineTasksNext(body, body.wait_ms + 15_000, signal), data => data?.server_time);
+  }
+  sessionTransferStep(body: SessionTransferStep) {
+    return this.#exchange(() => this.client.sessionTransferStep(body, this.timeouts.request * 3));
+  }
+  machineProxyReport(body: MachineProxyReport) {
+    return this.#exchange(() => this.client.machineProxyReport(body, this.timeouts.request));
   }
   async registerChannels(selections: ChannelSelection[]) {
     const data = await this.#exchange(() => this.client.registerChannels(selections, this.timeouts.request));

@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readlinkSync, rmSync, writeFileSync, readFileSync, chmodSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { ChromeBrowser, ChromeUnavailable, findChrome, type ChromeLaunchOptions } from '../chrome.ts';
+import { ChromeBrowser, ChromeUnavailable, findChrome, type CdpPipe, type ChromeLaunchOptions } from '../chrome.ts';
 import { ChromeCdpPage } from '../drivers/cdp-page.ts';
 import type { CdpPage } from '../drivers/types.ts';
 
@@ -22,6 +22,8 @@ export interface BrowserHandle {
   readonly pid?: number;
   /** Resolves true once the Chrome process is gone (false on timeout). Optional for test launchers. */
   exited?(timeoutMs: number): Promise<boolean>;
+  /** E57: the browser-level CDP pipe (the profile's cookie store) of a dedicated profile's Chrome. */
+  browserPipe?(): Promise<CdpPipe>;
 }
 export type BrowserLauncher = (profileDir: string) => BrowserHandle;
 
@@ -214,13 +216,31 @@ export class Profiles {
     }
   }
 
+  /**
+   * E57 session transfer: runs `use` with the browser-level CDP pipe of this profile's Chrome while holding the profile like a
+   * driver does (no job uses it meanwhile). Refuses a launcher without one (own-Chrome mode uses the extension instead).
+   */
+  async withBrowserPipe<T>(profileKey: string, use: (pipe: CdpPipe) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const lease = await this.acquire(profileKey, signal);
+    try {
+      const pipe = await this.#slots.get(profileKey)?.handle?.browserPipe?.();
+      if (!pipe) throw new ProfileError('chrome_unavailable', 'This Chrome does not offer its cookie store');
+      return await use(pipe);
+    } finally { lease.release(); }
+  }
+
+  /** Whether a profile folder exists already (it is never created to look for a sign-in). */
+  exists(profileKey: string) { try { return existsSync(this.dirFor(profileKey)); } catch { return false; } }
+
   running() { return [...this.#slots.entries()].filter(([, slot]) => slot.handle && !slot.handle.closed).map(([key]) => key); }
 }
 
 /** Real launcher: stock Chrome over the CDP pipe with one --user-data-dir per channel. */
-export function chromeLauncher(options: { headless?: boolean; allowUrl(url: URL): boolean; sleep(ms: number): Promise<void>; executable?: typeof findChrome }): BrowserLauncher {
+export function chromeLauncher(options: { headless?: boolean; allowUrl(url: URL): boolean; sleep(ms: number): Promise<void>; executable?: typeof findChrome;
+  /** E57: the machine proxy's flags, read at each launch (a running Chrome keeps the ones it started with). */
+  proxyArgs?(): string[] }): BrowserLauncher {
   return dir => {
-    const launch: ChromeLaunchOptions = { headless: options.headless, restoreSession: false };
+    const launch: ChromeLaunchOptions = { headless: options.headless, restoreSession: false, extraArgs: options.proxyArgs?.() };
     const browser = new ChromeBrowser(dir, options.executable ?? findChrome, launch);
     let closed = false;
     let started = false;
@@ -247,6 +267,7 @@ export function chromeLauncher(options: { headless?: boolean; allowUrl(url: URL)
         return ChromeCdpPage.open(pipe, { allowUrl: url => url.protocol === 'about:' || options.allowUrl(url), sleep: options.sleep }, blank?.targetId);
       },
       close() { lastPid = browser.pid ?? lastPid; closed = true; browser.close(); },
+      browserPipe: () => browser.pipe(),
     };
   };
 }

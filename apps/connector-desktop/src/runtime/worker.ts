@@ -23,6 +23,12 @@ import { RemoteSessions } from '../remote/sessions.ts';
 import { chromeLauncher, Profiles, type BrowserLauncher } from './profiles.ts';
 import { HubProtocol, type HubApi } from './protocol.ts';
 import { Supervisor } from './supervisor.ts';
+import { MachineTasksPoller } from '../machine-tasks/poller.ts';
+import { ProxyManager } from '../proxy/manager.ts';
+import { memorySecrets, type SecretStore } from '../proxy/secrets.ts';
+import type { ProbeTarget } from '../proxy/probe.ts';
+import { TransferAgent, type TransferPrompt } from '../session-transfer/agent.ts';
+import { OwnChromeCookies, ProfileCookies } from '../session-transfer/stores.ts';
 
 export type BrowserMode = 'own_chrome' | 'profiles';
 
@@ -111,6 +117,17 @@ export interface WorkerRuntimeOptions {
   encodePhone?(png: Buffer): Promise<{ mime: string; bytes: Buffer; width?: number }>;
   /** adb for phone remote control; default the `adb` on PATH. */
   adb?: Adb;
+  /** E57: the owner's local confirmation of a session transfer (the App's dialog). Without it every transfer is declined. */
+  confirmTransfer?(prompt: TransferPrompt, signal: AbortSignal): Promise<boolean>;
+  /** E57: OS notification for the owner (the target machine's safety code). */
+  notify?(message: { title: string; body: string; key: string }): void;
+  /** E57: where the proxy password is kept (the App: safeStorage-encrypted file). Default: memory only. */
+  proxySecrets?: SecretStore;
+  /** E57 test seams: PAC hosts, forwarder ports and connection-test targets (fixtures instead of the platforms). */
+  proxyHosts?: readonly string[];
+  proxyForwarderPorts?: readonly number[];
+  proxyProbeTargets?: readonly ProbeTarget[];
+  proxyProbeCa?: string[];
   /** Test seams. */
   hub?: HubApi;
   launcher?: BrowserLauncher;
@@ -138,11 +155,30 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
   const bridge = browserMode === 'own_chrome'
     ? new BrowserBridge({ socketPath: bridgeSocketPath(options.dataDir), now: () => clock.now(), log: options.log })
     : undefined;
+  // E57: one proxy per machine for platform traffic only; the hub connection never goes through it.
+  const proxy = new ProxyManager({
+    mode: browserMode, hub, secrets: options.proxySecrets ?? memorySecrets(), bridge, hosts: options.proxyHosts, forwarderPorts: options.proxyForwarderPorts,
+    cacheFile: join(options.dataDir, 'proxy-settings.json'),
+    probeTargets: options.proxyProbeTargets, probeCa: options.proxyProbeCa, version: options.clientVersion, log: options.log,
+    onChange: () => events.emit('proxy_changed', {}),
+  });
   const profiles = new Profiles({
     root: join(options.dataDir, 'chrome-profiles'), now: () => clock.now(),
     launch: options.launcher ?? (bridge
       ? ownChromeLauncher({ bridge, bindings: BrowserBindings.in(options.dataDir), allowUrl, sleep: ms => clock.sleep(ms) })
-      : chromeLauncher({ headless: options.headless, allowUrl, sleep: ms => clock.sleep(ms) })),
+      : chromeLauncher({ headless: options.headless, allowUrl, sleep: ms => clock.sleep(ms), proxyArgs: () => proxy.chromeArgs() })),
+  });
+  // E57: copying a platform sign-in between the owner's machines (end-to-end encrypted to the target Worker).
+  const transfers = new TransferAgent({
+    workspaceId: options.identity.workspaceId, deviceId: options.identity.deviceId, deviceKey: key, hub,
+    store: () => bridge ? new OwnChromeCookies({ bridge, bindings: BrowserBindings.in(options.dataDir), sleep: ms => clock.sleep(ms) }) : new ProfileCookies(profiles),
+    confirm: options.confirmTransfer ?? (async () => false), notify: options.notify, log: options.log,
+  });
+  const machineTasks = new MachineTasksPoller({
+    hub, sleep: (ms, signal) => clock.sleep(ms, signal), log: options.log,
+    capabilities: () => ({ browser_mode: browserMode, session_transfer: true, proxy: true }),
+    // The proxy queues its own work (a connection test takes seconds); the transfer steps must not wait for it.
+    onTasks: reply => { transfers.update(reply.transfers); void proxy.update(reply.proxy); },
   });
   // E50 remote control: the owner's Agent looks at and acts on this machine's own Chrome (own-Chrome mode) or phone.
   let remoteSessions: RemoteSessions | undefined;
@@ -182,14 +218,17 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
   });
   const sup = supervisor;
   return {
-    events, clock, store, hub, selectors, drivers, media, profiles, runner, supervisor: sup, platformUrl, switches, browserMode, bridge, remote,
+    events, clock, store, hub, selectors, drivers, media, profiles, runner, supervisor: sup, platformUrl, switches, browserMode, bridge, remote, proxy, transfers,
     /** Own-Chrome mode: open the socket the extension's native host connects to (idempotent). */
     async listenBridge() { await bridge?.listen(); },
     start() {
       void bridge?.listen().catch(error => options.log?.('browser bridge failed to start', { error: String(error) }));
-      runner.start(); void sup.start(); remote.start();
+      runner.start(); void sup.start(); remote.start(); machineTasks.start();
     },
-    async stop() { await remote.stop(); await remoteSessions?.closeAll(); await sup.stop(); await runner.stop(); profiles.closeAll(); await bridge?.close(); },
+    async stop() {
+      await machineTasks.stop(); await transfers.stop(); await proxy.stop();
+      await remote.stop(); await remoteSessions?.closeAll(); await sup.stop(); await runner.stop(); profiles.closeAll(); await bridge?.close();
+    },
     emergencyStop() { runner.emergencyStop(); },
     resume() { runner.resumeAfterStop(); },
     snapshot() { return sup.snapshot(); },

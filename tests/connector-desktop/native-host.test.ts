@@ -16,7 +16,9 @@ test('the allowed extension id is the one fixed by the manifest key', async () =
   const digest = createHash('sha256').update(Buffer.from(extensionManifest.key, 'base64')).digest('hex').slice(0, 32);
   const id = [...digest].map(char => String.fromCharCode(97 + parseInt(char, 16))).join('');
   assert.deepEqual(EXTENSION_IDS, [id]);
-  assert.deepEqual(extensionManifest.permissions.sort(), ['alarms', 'debugger', 'nativeMessaging', 'storage', 'tabs'], 'no host permissions, no scripting');
+  // E57 adds "proxy" (Chrome does not allow it as optional); cookies, webRequest and hosts are optional (extension-machine-tasks.test.ts).
+  assert.deepEqual(extensionManifest.permissions.sort(), ['alarms', 'debugger', 'nativeMessaging', 'proxy', 'storage', 'tabs'], 'no host permissions, no scripting');
+  assert.equal(extensionManifest.host_permissions, undefined);
 });
 
 test('POSIX: wrapper execs nc -U on the bridge socket (quoted), manifest allows only the SmartSell extension', async t => {

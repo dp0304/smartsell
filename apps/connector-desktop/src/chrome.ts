@@ -140,7 +140,16 @@ class ChromePipe implements CdpPipe {
  * `restoreSession: false` keeps per-channel driver profiles from reopening
  * stale compose tabs. No option adds or removes automation-signalling flags.
  */
-export interface ChromeLaunchOptions { headless?: boolean; restoreSession?: boolean }
+export interface ChromeLaunchOptions {
+  headless?: boolean; restoreSession?: boolean;
+  /** E57: the machine proxy's --proxy-pac-url only (proxy/pac.ts chromeProxyArgs). */
+  extraArgs?: string[];
+}
+
+/** Only proxy flags pass (E57); anything else in extraArgs is dropped, so no option can add automation-signalling flags. */
+export function proxyFlags(args: string[] | undefined) {
+  return (args ?? []).filter(arg => /^--proxy-pac-url=data:application\/x-ns-proxy-autoconfig;base64,[A-Za-z0-9+/=]+$/.test(arg));
+}
 
 type Tab = { targetId: string; sessionId: string };
 type Target = { targetId: string; type: string; url: string };
@@ -209,7 +218,7 @@ export class ChromeBrowser implements ChannelBrowser {
     const headless = this.options.headless ? ['--headless=new', '--use-mock-keychain', '--password-store=basic'] : [];
     const pipe = new ChromePipe(spawn(executable, [
       `--user-data-dir=${this.directory}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check',
-      '--disable-background-mode', ...headless, startPage,
+      '--disable-background-mode', ...headless, ...proxyFlags(this.options.extraArgs), startPage,
     ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], windowsHide: false }));
     try {
       const version = await pipe.send<{ product: string }>('Browser.getVersion', {}, undefined, 12_000);

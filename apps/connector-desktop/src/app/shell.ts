@@ -20,6 +20,8 @@ import { heartbeatArch } from '../runtime/supervisor.ts';
 import { createWorkerRuntime } from '../runtime/worker.ts';
 import { appSettings, type AppRole } from '../service-settings.ts';
 import { deviceVault } from '../vault.ts';
+import { proxySecretFile } from '../proxy/secrets.ts';
+import { askTransfer } from './transfer-prompt.ts';
 import { AgentShell } from './agent-mode.ts';
 import { Autostart } from './autostart.ts';
 import { startLegacy } from './legacy.ts';
@@ -281,6 +283,9 @@ async function runResident(electron: typeof Electron, options: BootstrapOptions,
       userData, platform, version, hostname: host, vault, notifier, power, posture, autostart, settings, bundledClip,
       openExternal: url => shell.openExternal(url), onChange, log: log.write,
       extension: { source: paths.extension, installDir: extensionInstallDir },
+      // E57: a session transfer leaves this machine only after the owner says so in this dialog.
+      confirmTransfer: (prompt, signal) => askTransfer(dialog as never, win, prompt, signal),
+      proxySecrets: proxySecretFile(join(userData, 'proxy-secret.enc'), safeStorage),
       encodePhone: async png => {
         const image = nativeImage.createFromBuffer(png);
         const { width } = image.getSize();
@@ -385,6 +390,8 @@ async function runResident(electron: typeof Electron, options: BootstrapOptions,
     'retry-vault': () => worker?.retryVault(),
     'browser-mode': body => startWorker().setBrowserMode(body.mode),
     'bind-browser': body => startWorker().bindBrowser(body.id, body.install_id),
+    'proxy-save': body => startWorker().setProxy(body),
+    'proxy-test': () => startWorker().testProxy(),
     'open-extension-folder': async () => {
       if (!existsSync(join(extensionInstallDir, 'manifest.json'))) throw new Error('擴充功能資料夾還沒準備好，請先選「用我自己的 Chrome」。');
       const error = await shell.openPath(extensionInstallDir);

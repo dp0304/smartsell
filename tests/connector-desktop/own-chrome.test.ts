@@ -75,7 +75,7 @@ describe('own Chrome through the SmartSell extension', { skip: ownChromeUnavaila
 
   test('hello: a stable install id and the extension version', () => {
     assert.match(browser.installId, /^[0-9a-f-]{36}$/);
-    assert.equal(browser.hello.version, '0.3.0');
+    assert.equal(browser.hello.version, '0.4.0');
   });
 
   test('a channel gets a tab in the SmartSell window and the binding is remembered', async () => {

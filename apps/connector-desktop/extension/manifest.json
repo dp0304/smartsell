@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SmartSell Worker",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "讓這台電腦上的 SmartSell Worker 在你自己的 Chrome 裡，代你操作已登入的社群帳號。只操作它自己開的分頁。",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAm/PxPXeHBzEoAlvRITifCns1J8eiNYhz5UciokGxYI51zgqrSxXr/GteLj2dmCw+z42H7HjjlZ1fpjWoqpQD5ZgxtYjQpA6p3lIm/mFBb3znKO+pno6aUeIu0ndVky/V+/WerA/eboX6IodQjAAYyR6f5AsnPcLcI/bkx0bGysf+NEjal/XvUwBwrEjk+FfQLPzhAJhLokBjQP79W5XM6A7ueHEyuo37hoMXpGYP0QgCEZxKKbayokgYCRIAUMyJasRQNvG14kY4gzPPY+FmHAnxnoqVZXEAC8Pj6wwImSzT8P4uPu5XA3L8Jpqh7ybNEqqy9VNqM8IpfD3tvoCygwIDAQAB",
   "minimum_chrome_version": "120",
@@ -10,7 +10,47 @@
     "nativeMessaging",
     "tabs",
     "storage",
-    "alarms"
+    "alarms",
+    "proxy"
+  ],
+  "optional_permissions": [
+    "cookies",
+    "webRequest",
+    "webRequestAuthProvider"
+  ],
+  "optional_host_permissions": [
+    "https://x.com/*",
+    "https://*.x.com/*",
+    "https://twitter.com/*",
+    "https://*.twitter.com/*",
+    "https://twimg.com/*",
+    "https://*.twimg.com/*",
+    "https://t.co/*",
+    "https://*.t.co/*",
+    "https://tiktok.com/*",
+    "https://*.tiktok.com/*",
+    "https://tiktokv.com/*",
+    "https://*.tiktokv.com/*",
+    "https://tiktokv.us/*",
+    "https://*.tiktokv.us/*",
+    "https://tiktokw.us/*",
+    "https://*.tiktokw.us/*",
+    "https://tiktokcdn.com/*",
+    "https://*.tiktokcdn.com/*",
+    "https://tiktokcdn-us.com/*",
+    "https://*.tiktokcdn-us.com/*",
+    "https://tiktokcdn-eu.com/*",
+    "https://*.tiktokcdn-eu.com/*",
+    "https://ttwstatic.com/*",
+    "https://*.ttwstatic.com/*",
+    "https://byteoversea.com/*",
+    "https://*.byteoversea.com/*",
+    "https://ibytedtos.com/*",
+    "https://*.ibytedtos.com/*",
+    "https://ibyteimg.com/*",
+    "https://*.ibyteimg.com/*",
+    "https://muscdn.com/*",
+    "https://*.muscdn.com/*"
   ],
   "background": {
     "service_worker": "background.js"

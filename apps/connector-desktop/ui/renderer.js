@@ -223,6 +223,60 @@ function remoteCard(worker) {
     el('p', { class: 'muted', text: '在網頁的機器頁開關與修改。改東西之前 Agent 會先問你；遇到登入、驗證碼或付款畫面會停下來請你處理。' }));
 }
 
+// E57: one proxy per machine for X and TikTok traffic only. The password stays in this machine's vault.
+const PROXY_ERROR_HINT = 'Worker 會照最新設定重試。';
+function proxyCard(worker) {
+  const p = worker.proxy;
+  if (!p) return null;
+  const s = p.settings;
+  const own = p.mode === 'own_chrome';
+  const draft = key => drafts[`proxy_${key}`];
+  const keep = (key, input, prop = 'value') => input.addEventListener('input', () => { drafts[`proxy_${key}`] = input[prop]; });
+  const enabled = el('input', { type: 'checkbox', checked: draft('enabled') ?? s.enabled });
+  enabled.addEventListener('change', () => { drafts.proxy_enabled = enabled.checked; });
+  const scheme = el('select', {}, ['http', 'https', 'socks5'].map(value => el('option', { value, selected: (draft('scheme') ?? s.scheme) === value }, value.toUpperCase())));
+  scheme.addEventListener('change', () => { drafts.proxy_scheme = scheme.value; });
+  const host = el('input', { autocomplete: 'off', spellcheck: 'false', placeholder: 'proxy.example.com', value: draft('host') ?? s.host });
+  const port = el('input', { type: 'number', min: 1, max: 65535, placeholder: '8080', value: draft('port') ?? (s.port || '') });
+  const username = el('input', { autocomplete: 'off', spellcheck: 'false', placeholder: '選填', value: draft('username') ?? (s.username ?? '') });
+  const password = el('input', { type: 'password', autocomplete: 'new-password', placeholder: p.password_set ? '已設定（不改就留空）' : '選填' });
+  const clear = el('input', { type: 'checkbox' });
+  keep('host', host); keep('port', port); keep('username', username);
+  const status = !s.enabled ? '沒有開啟：這台機器直接連 X、TikTok。'
+    : `已開啟：${s.scheme.toUpperCase()} ${s.host}:${s.port}${s.username ? `（使用者 ${s.username}${p.password_set ? '，密碼已存在這台機器' : '，還沒有密碼'}）` : ''}`;
+  const error = p.status?.error;
+  const results = p.last_test?.results ?? [];
+  return card('代理（這台機器連不到 X、TikTok 時用）',
+    el('p', { text: status }),
+    s.enabled && p.status?.applied === false && error ? el('p', { class: 'notice', text: `${error.message} ${PROXY_ERROR_HINT}` }) : error ? el('p', { class: 'notice', text: error.message }) : null,
+    el('p', { class: 'muted', text: own
+      ? '只有 X、TikTok 相關網站（x.com、twimg.com、tiktok.com 與它們的 CDN）經過這個代理，這會改變你自己的 Chrome 連到這些網站的方式；其他網站照常直連。關閉後設定會從 Chrome 移除。'
+      : '只有 SmartSell 為帳號開的 Chrome 連 X、TikTok 時經過代理；正在開著的 SmartSell Chrome 會在下次開啟時套用。' }),
+    el('p', { class: 'muted', text: 'SmartSell Worker 和中樞之間的連線（Tailscale）不經過代理。這不是每個帳號一個 IP 的功能，也不會讓帳號看起來不相關。' }),
+    results.length ? el('ul', { class: 'advice' }, results.map(item => el('li', { class: item.ok ? 'ok' : 'warn' }, el('strong', { text: item.host }), el('span', { text: item.message })))) : null,
+    el('details', {}, el('summary', { text: '修改代理設定' }),
+      el('form', { class: 'form', onsubmit: async event => {
+        event.preventDefault();
+        const body = { enabled: enabled.checked, scheme: scheme.value, host: host.value, port: Number(port.value), username: username.value,
+          ...(clear.checked ? { password: '' } : password.value ? { password: password.value } : {}) };
+        show('');
+        await call('proxy-save', body);
+        password.value = '';
+        // Saved (no error shown): the form shows the stored settings again.
+        if (toast.hidden) { for (const key of Object.keys(drafts)) if (key.startsWith('proxy_')) delete drafts[key]; show('已儲存。這台機器會在幾秒內套用。', 'ok'); }
+      } },
+      el('label', { class: 'check' }, enabled, '開啟這台機器的代理'),
+      el('label', {}, '類型', scheme),
+      el('label', {}, '主機', host),
+      el('label', {}, '連接埠', port),
+      el('label', {}, '使用者名稱', username),
+      el('label', {}, '密碼（只存在這台機器）', password),
+      el('label', { class: 'check' }, clear, '清除這台機器上的代理密碼'),
+      el('div', { class: 'actions' }, el('button', { type: 'submit' }, '儲存'),
+        button('測試連線', async () => { const result = await call('proxy-test'); if (result?.results) show(result.results.every(item => item.ok) ? '透過代理連得到 X 與 TikTok。' : result.results.filter(item => !item.ok).map(item => item.message).join(' '), result.results.every(item => item.ok) ? 'ok' : 'error'); }),
+        button('在網頁設定', () => call('open-web', { target: 'machine' }), { class: 'link' })))));
+}
+
 function accountsCard(worker) {
   const rows = worker.channels.map(channel => el('li', { class: 'item' },
     el('div', {}, el('strong', { text: `${PROVIDER[channel.provider] ?? channel.provider} ${channel.handle ? `@${channel.handle}` : ''}` }),
@@ -273,7 +327,7 @@ function workerView(worker) {
       el('p', { text: state.platform === 'darwin' ? '這台機器的鑰匙圈沒有允許 SmartSell 讀取配對金鑰，所以無法連線。請按「重試」，出現鑰匙圈提示時按「永遠允許」。' : 'Windows 認證儲存無法解開配對金鑰，所以無法連線。請按「重試」。' }),
       el('div', { class: 'actions' }, button('重試', () => call('retry-vault'), { class: 'primary' }))), advancedCard('worker')];
   }
-  return [connectionCard(worker), machineCard(worker), browserCard(worker), remoteCard(worker), accountsCard(worker), jobsCard(worker), advancedCard('worker')].filter(Boolean);
+  return [connectionCard(worker), machineCard(worker), browserCard(worker), remoteCard(worker), accountsCard(worker), jobsCard(worker), proxyCard(worker), advancedCard('worker')].filter(Boolean);
 }
 
 // ---------- Agent mode ----------

@@ -55,7 +55,10 @@ function memory(now = '2026-11-24T10:00:00.000Z') {
 
 test('every S2 hub operation is registered under its full hub_* name and the human-only ones refuse Agents', async () => {
   const names = ['hub_channels_update_settings', 'hub_channels_ack_automation_notice', 'hub_channels_ack_risk', 'hub_channels_clear_risk_ack',
-    'hub_channels_bind_machine', 'hub_machines_update', 'hub_machines_pause', 'hub_machines_resume', 'hub_machines_remote_control'];
+    'hub_channels_bind_machine', 'hub_machines_update', 'hub_machines_pause', 'hub_machines_resume', 'hub_machines_remote_control',
+    // E57: the machine proxy and copying a sign-in between machines (person only; their own tests live in proxy/ and transfer/).
+    'hub_machines_proxy_get', 'hub_machines_proxy_update', 'hub_machines_proxy_test',
+    'hub_session_transfers_start', 'hub_session_transfers_list', 'hub_session_transfers_get', 'hub_session_transfers_cancel'];
   assert.deepEqual([...channelOperations, ...machineOperations].map(op => op.name).sort(), [...names].sort());
   for (const name of names) assert.ok(accountOperations.some(op => op.name === name), `${name} is merged into account operations`);
   assert.ok(!accountOperations.some(op => op.name.startsWith('account_hub_')), 'never prefixed by op()');
