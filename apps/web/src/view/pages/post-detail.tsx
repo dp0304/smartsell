@@ -8,6 +8,7 @@ import { useView, useViewContext } from '../data/use-view';
 import { Loaded, RouterLink, useText } from '../parts';
 import { approvalText, blockerText, eventTextEn, hub, missedReasonText } from '../hub-copy';
 import { ChannelName, ModeBadge, OnlineBadge, PauseNote, PostActions, PostStatusBadge, isoLocal, localLabel, todayIn, tr } from '../hub-parts';
+import { PostMetrics } from './post-metrics';
 
 /** A short-lived signed link for a workspace file (GET /files/:id/download?inline=true), for previews and screenshots. */
 function useSignedUrl(path: string | null) {
@@ -93,6 +94,8 @@ export function PostDetailBody({ detail, compact = false }: { detail: PostDetail
       </dl>
       {detail.result.evidence.length > 0 && <div className="hub-shots" aria-label={l(hub.post.evidence)}>{detail.result.evidence.map(item => <Evidence key={item.file_id} item={item} />)}</div>}
     </section>}
+    {/* E55: public counts of a published post, read from its page on the machine. */}
+    {post.status === 'published' && <PostMetrics postId={post.post_id} channelId={post.channel.id} machineName={post.machine?.name} compact={compact} />}
     {/* WV-8: the actions' own state (panel, 改到… time, notices) belongs to one post; another post starts fresh. */}
     <section className="hub-block" aria-label={l(hub.post.actions)}><h3>{l(hub.post.actions)}</h3><PostActions key={post.post_id} detail={detail} compact={compact} /></section>
     {task && <section className="hub-block" aria-label={l(hub.post.timeline)}><h3>{l(hub.post.timeline)}</h3>

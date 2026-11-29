@@ -85,6 +85,11 @@ export const toolSchemas = {
     limit: z.number().int().min(1).max(100).default(30),
   }).strict(),
   post_get: z.object({ post_id: uuid() }).strict(),
+  // E55: public counts of a post SmartSell published, read from its page on the owner's machine.
+  post_metrics: z.object({
+    post_id: uuid(),
+    refresh: z.boolean().describe('Ask the machine to read the page again now (at most once per post per 15 minutes).').default(false),
+  }).strict(),
   task_get: z.object({ task_id: uuid() }).strict(),
   publishing_pause: z.object({
     scope: z.enum(['all', 'channel', 'machine']),
@@ -157,6 +162,7 @@ export const TOOL_EXAMPLES: Record<HubToolName, Data> = {
   post_update: { post_id: 'a1d4f6b8-3c2e-4a59-8b7d-6e5f4c3b2a10', action: 'reschedule', when: '2026-11-25 10:30', timezone: 'Asia/Shanghai' },
   posts_list: { from: '2026-11-25', to: '2026-11-25', status: ['published', 'needs_owner'] },
   post_get: { post_id: 'a1d4f6b8-3c2e-4a59-8b7d-6e5f4c3b2a10' },
+  post_metrics: { post_id: 'a1d4f6b8-3c2e-4a59-8b7d-6e5f4c3b2a10', refresh: false },
   task_get: { task_id: '3f6c1d2e-8a4b-4c7d-9e1f-2a3b4c5d6e7f' },
   publishing_pause: { scope: 'machine', id: '2c9a7e14-5b3d-4f6a-8e21-7d0c4b9a3f55', reason: 'Mac-B is being repaired' },
   browser_open: { machine_id: '2c9a7e14-5b3d-4f6a-8e21-7d0c4b9a3f55', url: 'https://seller.shopee.tw/portal/product/list/all' },

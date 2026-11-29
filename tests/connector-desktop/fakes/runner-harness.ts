@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HubClock } from '../../../apps/connector-desktop/src/runtime/clock.ts';
 import { RuntimeEventBus, type LocalAlertEvent } from '../../../apps/connector-desktop/src/runtime/events.ts';
-import { JobRunner, type RunnerSettings } from '../../../apps/connector-desktop/src/runtime/job-runner.ts';
+import { JobRunner, type RunnerDeps, type RunnerSettings } from '../../../apps/connector-desktop/src/runtime/job-runner.ts';
 import { JobStore } from '../../../apps/connector-desktop/src/runtime/job-store.ts';
 import { HubError } from '../../../apps/connector-desktop/src/runtime/protocol.ts';
 import { defaultSelectors } from '../../../apps/connector-desktop/src/drivers/selectors.ts';
@@ -78,7 +78,9 @@ export class ScriptedDriver implements PublishDriver {
 
 export type GoScript = GoResponse | HubError | ((call: number, body: { job_id: string; fencing_token: number }) => GoResponse | HubError);
 
-export function runnerHarness(options: { settings?: Partial<RunnerSettings>; clockTrusted?: boolean; driver?: PublishDriver; page?: FakeCdpPage; start?: number; root?: string } = {}) {
+export function runnerHarness(options: { settings?: Partial<RunnerSettings>; clockTrusted?: boolean; driver?: PublishDriver; page?: FakeCdpPage; start?: number; root?: string;
+  /** E55: a scripted metrics read instead of the real page read. */
+  readMetrics?: RunnerDeps['readMetrics'] } = {}) {
   const time = new FakeTime(options.start ?? T0);
   const clock = new HubClock(time, 0);
   const root = options.root ?? mkdtempSync(join(tmpdir(), 'smartsell-runner-'));
@@ -124,7 +126,7 @@ export function runnerHarness(options: { settings?: Partial<RunnerSettings>; clo
     ...options.settings,
   };
   const make = () => new JobRunner({ store, hub, media, profiles, drivers, selectors: { table: defaultSelectors() }, time: clock, events,
-    flushSoon: () => { flushes += 1; }, clockTrusted: () => options.clockTrusted ?? true, settings });
+    flushSoon: () => { flushes += 1; }, clockTrusted: () => options.clockTrusted ?? true, settings, ...(options.readMetrics && { readMetrics: options.readMetrics }) });
   const runner = make();
   return {
     time, clock, root, store, events, alerts, clip, driver, page, hub, goCalls, goJobs, pins, outdated, runner, settings, media, make, logs,

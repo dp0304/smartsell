@@ -80,6 +80,8 @@ function text(event: string, detail: Data, machine: string, zone: string): strin
     case 'requeued': return '重新排入佇列';
     case 'login_state': return `登入狀態：${str(detail.state) ?? ''}`;
     case 'check_login': return '檢查登入';
+    // E55: a metrics read reports its counts (the Worker never clicks; the page is read only).
+    case 'metrics': return detail.outcome === 'read' ? '讀到貼文頁上的公開數字' : detail.outcome === 'unavailable' ? '貼文頁顯示這則已無法觀看' : '貼文頁上找不到數字（頁面可能改版）';
     default: return event;
   }
 }

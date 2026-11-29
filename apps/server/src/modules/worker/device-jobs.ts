@@ -14,6 +14,7 @@ import {
 import { recordClaimPresence, recordHeartbeatPresence } from './presence.js';
 import { cancelSuccessorsAfterLateFact, releaseSuccessors, waitingOn } from './successors.js';
 import { externalIdFromUrl } from './sync.js';
+import { applyMetricsReport, noteMetricsClaimer } from './metrics-jobs.js';
 
 const bad = (message: string) => new Problem(422, 'INVALID_DEVICE_BODY', message);
 const int = (value: unknown, min: number, max: number, name: string) => {
@@ -280,6 +281,7 @@ export function claimJobs(ctx: Context, device: Row, body: Data) {
   const max = body.max === undefined ? 10 : int(body.max, 1, 50, 'max');
   const held = new Set(Array.isArray(body.held_job_ids) ? (body.held_job_ids as unknown[]).filter((id): id is string => typeof id === 'string').slice(0, 500) : []);
   recordClaimPresence(ctx, device);
+  noteMetricsClaimer(ctx, device, kinds);
   const serverTime = new Date().toISOString();
   if (device.paused === true) return { jobs: [], server_time: serverTime };
   const candidates: Row[] = [];
@@ -475,7 +477,8 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
       if (session) updateSession(ctx, job, session);
       if (!LIVE_PRE_RUN.includes(status)) return { applied: false, code: blocker.code };
       // WE-5: a login check the Worker gave up on is over (only a Chrome that would not start is retried on the machine).
-      if (job.kind === 'check_login' && !CHECK_RETRIED_ON_MACHINE.includes(blocker.code)) {
+      // E55: a metrics read that met a sign-in, captcha or verification page is over too; it is never retried around it.
+      if (job.kind === 'read_metrics' || (job.kind === 'check_login' && !CHECK_RETRIED_ON_MACHINE.includes(blocker.code))) {
         setJob(ctx, job, { status: 'failed', finished_at: ctx.now, blocker: { ...blocker, phase: 'prepare' }, failure: { code: blocker.code, message: null } });
         return { code: blocker.code, stage: data.stage ?? null, check_ended: true };
       }
@@ -594,6 +597,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
       }
       return { state: final };
     }
+    case 'metrics': return applyMetricsReport(ctx, job, data);
   }
   return { applied: false };
 }
@@ -610,7 +614,7 @@ export function reportJob(ctx: Context, device: Row, body: Data) {
   if (typeof body.event_id !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(body.event_id)) throw bad('Invalid event_id');
   const eventId = body.event_id;
   const event = body.event as JobReportEvent;
-  const known: readonly string[] = [...FACT_EVENTS, 'prepared', 'prepare_blocked', 'readback_pending', 'blocked', 'failed', 'missed', 'released', 'login_state'];
+  const known: readonly string[] = [...FACT_EVENTS, 'prepared', 'prepare_blocked', 'readback_pending', 'blocked', 'failed', 'missed', 'released', 'login_state', 'metrics'];
   if (typeof event !== 'string' || !known.includes(event)) throw bad('Unknown report event');
   const data = body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data as Data : {};
   const workerTime = str(body.worker_time) ?? ctx.now;

@@ -1,5 +1,6 @@
 import { WRITE, type Operation } from '@smartsell/contracts';
 import { checkChannel } from './check.js';
+import { metricsOperations } from './metrics.js';
 import { pausePublishing } from './pause.js';
 import { schedulePosts } from './schedule.js';
 import { operationBodySchemas } from './schemas.js';
@@ -42,6 +43,8 @@ export const operations: Operation[] = [
     contract: { body: body('hub_publishing_pause'), bodyRequired: true },
     run: (ctx, input) => pausePublishing(ctx, input.body),
   },
+  // E55: post performance metrics (views, the owner's per-channel switch, on-demand refresh).
+  ...metricsOperations,
 ];
 
 export const subscribers = [unblockSubscriber];
@@ -51,3 +54,4 @@ export { agentPost, listAgentPosts, postDetail } from './posts.js';
 export { overview, machinesList, channelsList, taskDetail } from './views.js';
 export { checkView, checkStatus } from './check.js';
 export { applyUnblock } from './unblock.js';
+export { postMetricsSummary, postMetricsView } from './metrics.js';

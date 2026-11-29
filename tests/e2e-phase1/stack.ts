@@ -370,7 +370,7 @@ async function startStackParts(options: StackOptions, cleanups: (() => unknown)[
   cleanups.push(() => client?.close());
   await connectMcp();
   const tools = await client!.listTools();
-  assert.equal(tools.tools.length, 14, `tools/list shows the 11 hub tools and the 3 remote-control tools (E50): ${tools.tools.map(tool => tool.name).join(', ')}`);
+  assert.equal(tools.tools.length, 15, `tools/list shows the 11 hub tools, post_metrics (E55) and the 3 remote-control tools (E50): ${tools.tools.map(tool => tool.name).join(', ')}`);
 
   const mcpCalls: McpCall[] = [];
   async function mcp<T = Data>(tool: string, args: Data, opts: { timeoutMs?: number; onprogress?: (progress: { progress: number; total?: number }) => void } = {}): Promise<McpResult<T>> {

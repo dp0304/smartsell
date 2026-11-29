@@ -22,7 +22,7 @@ export const jobStatusText: Table = {
   failed: ['失敗', 'Failed'], missed: ['錯過', 'Missed'], outcome_unknown: ['結果不明', 'Result unknown'], unreported: ['未回報', 'Not reported'],
   releasing: ['撤回中', 'Releasing'], cancelled: ['已取消', 'Cancelled'], superseded: ['已被新版本取代', 'Superseded'],
 };
-export const jobKindText: Table = { publish_post: ['發布', 'Post'], check_login: ['檢查登入', 'Login check'] };
+export const jobKindText: Table = { publish_post: ['發布', 'Post'], check_login: ['檢查登入', 'Login check'], read_metrics: ['讀取成效', 'Metrics read'] };
 export const blockerText: Table = {
   captcha: ['出現驗證碼', 'Captcha'], two_factor: ['要求二次驗證', 'Two-factor check'], login_expired: ['登入已過期', 'Signed out'],
   identity_mismatch: ['登入的不是這個帳號', 'Wrong account signed in'], risk_prompt: ['平台風控提示', 'Platform risk prompt'],
@@ -104,6 +104,7 @@ export const eventTextEn: Record<string, string> = {
   late_fact_after_release: 'Posted after it was released', fact_conflict: 'Result linked to another post', handle_changed: 'Handle changed',
   offline_run_used_stale_settings: 'Offline run used old settings', media_ready: 'Media ready', media_unavailable: 'Media not ready', requeued: 'Requeued',
   login_state: 'Login state', cancelled_unclaimed: 'Cancelled before it was claimed', lease_expired: 'Lease expired',
+  metrics: 'Read the public counts',
   machine_retired: 'You retired the machine',
 };
 

@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import {
   AUTO_RESUME_BLOCKERS, CLOCK_MARGIN_MS, GO_OFFLINE_ATTEMPTS, GO_OFFLINE_MIN_GAP_MS, OWNER_RESUME_BLOCKERS, PAUSED_GO_RETRY_MS,
   PREFLIGHT_SKIP_IF_CHECKED_WITHIN_MIN, type Blocker, type BlockerCode, type CheckLoginPayload, type ClaimedJob, type DeviceBlocker,
-  type GoResponse, type JobReportData, type JobReportEvent, type PublishPostPayload, type PublishWindow,
+  type GoResponse, type JobReportData, type JobReportEvent, type PublishPostPayload, type PublishWindow, type ReadMetricsPayload,
 } from './contracts.ts';
 import type { Timers } from './clock.ts';
 import type { RuntimeEventBus, LocalJobView } from './events.ts';
@@ -21,6 +21,8 @@ import { blockerMessage, channelLabel, localTime, missedMessage, ownChromeMessag
 import type { DriverRegistry } from '../drivers/registry.ts';
 import type { SelectorStore } from '../drivers/selectors.ts';
 import { DriverAbort, type DriverBlocker, type DriverContext, type PublishDriver, type PublishOutcome } from '../drivers/types.ts';
+import { METRICS_DRIVER_VERSIONS, readPostMetrics, type MetricsRead } from '../drivers/metrics.ts';
+import { METRICS_BUSY_RETRY_MS, machineBusyWithPost } from './metrics-jobs.ts';
 
 export interface RunnerSettings {
   machineId: string;
@@ -56,6 +58,8 @@ export interface RunnerDeps {
   /** §5.7 rule 3: whether the hub clock offset is known and within CLOCK_MARGIN_MS. */
   clockTrusted(): boolean;
   settings: RunnerSettings;
+  /** E55: the metrics read (drivers/metrics.ts); tests pass a scripted one. */
+  readMetrics?: typeof readPostMetrics;
 }
 
 class Mutex {
@@ -136,6 +140,9 @@ export class JobRunner {
   #slept = new Set<string>();
   /** Profiles whose Chrome holds a filled draft waiting for the owner's Post click (WA-2). */
   readonly #ownerWaiting = new Set<string>();
+  /** E55: one metrics read at a time on this machine; a post that needs the browser aborts it (#session). */
+  readonly #metricsLock = new Mutex();
+  #metricsRead: { abort: AbortController; done: Promise<unknown> } | null = null;
 
   constructor(deps: RunnerDeps) { this.#deps = deps; }
 
@@ -290,6 +297,7 @@ export class JobRunner {
       if (!job || isLocalFinal(job.state)) return;
       const before = JSON.stringify([job.state, job.blocker?.code, job.readback_attempts, job.next_seq]);
       if (job.claimed.kind === 'check_login') await this.#checkLogin(job);
+      else if (job.claimed.kind === 'read_metrics') await this.#readMetrics(job);
       else await this.#stepPublish(job);
       this.#emitJobs();
       const after = this.#store.get(id);
@@ -428,11 +436,13 @@ export class JobRunner {
     return AbortSignal.any([this.#stopped.signal, this.#emergency.signal, ...(extra ? [extra] : [])]);
   }
 
-  async #session<T>(job: LocalJob, fn: (session: Session) => Promise<T>, options: { abortOnRevoke?: boolean } = {}): Promise<T> {
+  async #session<T>(job: LocalJob, fn: (session: Session) => Promise<T>, options: { abortOnRevoke?: boolean; abort?: AbortSignal } = {}): Promise<T> {
     const provider = job.claimed.payload.provider;
     const driver = this.#deps.drivers.get(provider);
     if (!driver) throw new DriverMissing(provider);
     const id = job.claimed.job_id;
+    // E55: posting always takes priority over a metrics read that holds the browser.
+    if (job.claimed.kind === 'publish_post') await this.#yieldMetrics();
     // Prepare and read-only observation stop as soon as the job is revoked; publish() handles revocation itself.
     const local = new AbortController();
     let watcher: (() => void) | undefined;
@@ -442,7 +452,7 @@ export class JobRunner {
       if (!set) { set = new Set(); this.#wakers.set(id, set); }
       set.add(watcher);
     }
-    const signal = this.#signal(local.signal);
+    const signal = this.#signal(options.abort ? AbortSignal.any([local.signal, options.abort]) : local.signal);
     let lease: ProfileLease;
     try { lease = await this.#deps.profiles.acquire(job.claimed.payload.channel.profile_key, signal); }
     catch (error) { if (watcher) this.#wakers.get(id)?.delete(watcher); throw error; }
@@ -948,6 +958,71 @@ export class JobRunner {
       else {
         this.#finish(id, 'done', blocker.code, { event: 'prepare_blocked', stage: 'preflight', blocker: this.#deviceBlocker(this.#fullBlocker(job, blocker)) });
       }
+    }
+  }
+
+  // ---------- read_metrics (E55) ----------
+
+  /** Aborts a running metrics read and waits (briefly) until it let go of the browser. */
+  async #yieldMetrics() {
+    const read = this.#metricsRead;
+    if (!read) return;
+    read.abort.abort(new DriverAbort());
+    await Promise.race([read.done.catch(() => {}), this.#deps.time.sleep(10_000).catch(() => {})]);
+  }
+
+  /**
+   * Opens the post's own page in a SmartSell tab of the channel's browser and reads its counts. Never clicks. Skipped while
+   * paused or stopped; waits while the machine is busy with a post; a sign-in, captcha or verification page ends it with
+   * a blocker (prepare_blocked), exactly like a login check, and is never solved or retried around.
+   */
+  async #readMetrics(job: LocalJob) {
+    const id = job.claimed.job_id;
+    const payload = job.claimed.payload as ReadMetricsPayload;
+    const notAfter = Date.parse(job.claimed.not_after);
+    if (job.revoked) return this.#releaseLocal(id);
+    if (this.#now() > notAfter) {
+      this.#finish(id, 'missed', 'late', { event: 'missed', reason: notAfter < this.#startedAt ? 'machine_was_off' : 'late' });
+      return;
+    }
+    if (this.emergencyStopped || job.sync.hold || job.sync.machine_paused || job.sync.pause_all || job.sync.channel_paused) {
+      this.#finish(id, 'missed', 'paused', { event: 'missed', reason: 'paused' });
+      return;
+    }
+    if (machineBusyWithPost(this.#store.jobs(), this.#now())) {
+      await this.#waitUntil(id, Math.min(notAfter + 1, this.#now() + METRICS_BUSY_RETRY_MS));
+      return;
+    }
+    const unlock = await this.#metricsLock.lock();
+    const abort = new AbortController();
+    let settle!: () => void;
+    this.#metricsRead = { abort, done: new Promise<void>(resolve => { settle = resolve; }) };
+    try {
+      const current = this.#store.get(id);
+      if (!current || isLocalFinal(current.state) || current.revoked) return;
+      this.#store.update(id, value => { value.state = 'preflighting'; });
+      const read: MetricsRead = await this.#session(current, ({ ctx }) => (this.#deps.readMetrics ?? readPostMetrics)(ctx, payload), { abortOnRevoke: true, abort: abort.signal });
+      const at = new Date(this.#now()).toISOString();
+      const driver = { provider: payload.provider, version: METRICS_DRIVER_VERSIONS[payload.provider as 'x' | 'tiktok'] ?? 'unknown' };
+      if (read.kind === 'blocked') {
+        const blocker = this.#fullBlocker(current, read.blocker);
+        this.#finish(id, 'done', read.blocker.code, { event: 'prepare_blocked', stage: 'preflight', blocker: this.#deviceBlocker(blocker) });
+        this.#deps.events.emit('local_alert', { kind: 'blocker', title: `${blocker.channel_label} 需要你處理`, body: blocker.message, web_url: null, job_id: id });
+        return;
+      }
+      this.#finish(id, 'done', `metrics_${read.kind}`, read.kind === 'read'
+        ? { event: 'metrics', outcome: 'read', counts: read.counts, approximate: read.approximate, read_at: at, driver }
+        : { event: 'metrics', outcome: read.kind, counts: {}, approximate: [], read_at: at, driver, ...(read.kind === 'unreadable' && { step: read.step }) });
+    } catch (error) {
+      // Yielded to a post, stopped or revoked: nothing was read; the loop decides what comes next.
+      if (abort.signal.aborted || error instanceof DriverAbort) { if (!isLocalFinal(this.#store.get(id)?.state ?? 'done')) this.#store.update(id, value => { value.state = 'claimed'; }); return; }
+      const blocker = this.#sessionBlocker(error, job);
+      if (!blocker) { this.#store.update(id, value => { value.state = 'claimed'; }); return; }
+      this.#finish(id, 'done', blocker.code, { event: 'prepare_blocked', stage: 'preflight', blocker: this.#deviceBlocker(this.#fullBlocker(job, blocker)) });
+    } finally {
+      this.#metricsRead = null;
+      settle();
+      unlock();
     }
   }
 

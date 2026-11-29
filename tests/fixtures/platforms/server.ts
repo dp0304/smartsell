@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { xCompose, xError, xHome, xLogin, xProfile, xStatus, xTwoFactor } from './x-pages.ts';
 import { ttContent, ttLegacyFrame, ttLogin, ttSettings, ttUpload } from './tiktok-pages.ts';
+import { ttMetricsVideo, xMetricsStatus, type FixtureMetrics, type PostWall } from './metrics-pages.ts';
 
 export type Platform = 'x' | 'tiktok';
 // Beyond the §8.15 table (additive, L-worker): grok_overlay (a side panel covers the composer until Escape),
@@ -33,6 +34,8 @@ export const TIKTOK_SCENARIOS: readonly TikTokScenario[] = ['ok', 'zh_hant', 'lo
 export interface FixturePost {
   platform: Platform; id: string; author: string; text: string; media_sha256: string | null; created_at: string; job_hint: string | null;
   hidden?: boolean; options?: Record<string, unknown>;
+  /** E55: public counts the post page shows (X status page, TikTok video page). */
+  metrics?: FixtureMetrics;
 }
 
 export interface PlatformFixtures {
@@ -49,6 +52,10 @@ export interface PlatformFixtures {
   seedPost(post: Pick<FixturePost, 'platform' | 'text'> & Partial<FixturePost>): FixturePost;
   /** WA-1: TikTok Studio's real content list shows no machine-readable row time; false renders rows without <time>. */
   setContentRowTimes(visible: boolean): void;
+  /** E55: the counts a post's public page shows. */
+  setPostMetrics(id: string, metrics: FixtureMetrics): void;
+  /** E55: a sign-in or captcha wall over post pages (status and video pages). */
+  setPostWall(platform: Platform, wall: PostWall): void;
   reset(): void;
   close(): Promise<void>;
 }
@@ -86,6 +93,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
   let lastPrivacy = 'PUBLIC_TO_EVERYONE';
   let xRefusedOnce = false;
   let contentRowTimes = true;
+  let walls: Record<Platform, PostWall> = { x: null, tiktok: null };
   let counter = 1861234567890123000n;
   const nextId = () => (counter += 1n).toString();
 
@@ -149,6 +157,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     if (status) {
       const post = posts.find(item => item.platform === 'x' && item.id === status[2] && !item.hidden);
       if (!post) return page(response, '/x/status/missing', xError());
+      if (post.metrics || walls.x) return page(response, `/x/${status[1]}/status`, xMetricsStatus(xViewer(), post, walls.x));
       return page(response, `/x/${status[1]}/status`, xStatus(xViewer(), post, scenario));
     }
     const profile = /^\/([A-Za-z0-9_]{1,15})$/.exec(path);
@@ -175,6 +184,11 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     if (request.method !== 'GET') return json(response, 404, { error: 'not found' });
     if (path === '/login') return page(response, '/tiktok/login', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', false));
     if (path === '/login/verify') return page(response, '/tiktok/login/verify', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', true));
+    const video = /^\/@([A-Za-z0-9_.]{1,64})\/video\/(\d+)$/.exec(path);
+    if (video) {
+      const post = posts.find(item => item.platform === 'tiktok' && item.id === video[2] && !item.hidden) ?? null;
+      return page(response, '/tiktok/video', ttMetricsVideo(video[1], post, walls.tiktok));
+    }
     if (path.startsWith('/tiktokstudio/')) {
       const next = `/tiktok${path}${url.search}`;
       if (scenario === 'login_expired') return redirect(response, `/tiktok/login?next=${encodeURIComponent(next)}`);
@@ -258,9 +272,11 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
       return structuredClone(post);
     },
     setContentRowTimes(visible) { contentRowTimes = visible; },
+    setPostMetrics(id, metrics) { posts = posts.map(post => post.id === id ? { ...post, metrics } : post); },
+    setPostWall(platform, wall) { walls = { ...walls, [platform]: wall }; },
     reset() {
       scenarios = { x: 'ok', tiktok: 'ok' }; posts = []; loads = {}; events = []; ownerClicks = { x: 0, tiktok: 0 }; uploads = new Map();
-      lastPrivacy = 'PUBLIC_TO_EVERYONE'; xRefusedOnce = false; contentRowTimes = true;
+      lastPrivacy = 'PUBLIC_TO_EVERYONE'; xRefusedOnce = false; contentRowTimes = true; walls = { x: null, tiktok: null };
     },
     close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),
   };

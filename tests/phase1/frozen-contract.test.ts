@@ -39,7 +39,8 @@ test('FACT_EVENTS: exactly the reports that say something happened or may have h
   assert.deepEqual([...FACT_EVENTS].sort(), ['dry_run_done', 'outcome_unknown', 'result', 'started', 'submitted', 'submitting']);
   assert.ok(FACT_EVENTS.every(event => events.includes(event)), 'facts are report events');
   const lease = events.filter(event => !FACT_EVENTS.includes(event as never));
-  assert.deepEqual(lease.sort(), ['blocked', 'failed', 'login_state', 'missed', 'prepare_blocked', 'prepared', 'readback_pending', 'released']);
+  // E55: `metrics` (read_metrics) only reads a page, so it is a lease report.
+  assert.deepEqual(lease.sort(), ['blocked', 'failed', 'login_state', 'metrics', 'missed', 'prepare_blocked', 'prepared', 'readback_pending', 'released']);
   const blocker = (phase: string) => ({ code: 'captcha', phase, message: '', at: '' });
   assert.equal(isFactReport({ event: 'blocked', data: { event: 'blocked', blocker: blocker('after_submit') } as never }), true, 'after_submit blocked is a fact');
   assert.equal(isFactReport({ event: 'blocked', data: { event: 'blocked', blocker: blocker('before_submit') } as never }), false);

@@ -187,3 +187,11 @@
 /* WV-6: the zone a page's times are in, next to the section or page tools. */
 .hub-head-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .hub-zone { white-space: nowrap; }
+
+/* E55: post metrics (post page, calendar drawer, Today's recent posts). */
+.hub-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr)); gap: 8px 12px; margin: 0; }
+.hub-metrics dt { color: var(--muted); font-size: 12.5px; }
+.hub-metrics dd { margin: 2px 0 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+.hub-metrics dd small { font-size: 12px; }
+.hub-sparkline { vertical-align: middle; color: var(--accent, currentColor); }
+.hub-metrics-inline { display: block; font-variant-numeric: tabular-nums; }
