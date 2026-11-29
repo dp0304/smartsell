@@ -1,8 +1,9 @@
 name: Website
 
 # Publishes website/ (with the manual's screenshots from docs/images) to GitHub Pages. Pages must be turned on once by
-# the owner: Settings → Pages → Build and deployment → Source: GitHub Actions (CONTRIBUTING.md). Until then the
-# deploy job fails with a "Pages not enabled" error and nothing else is affected.
+# the owner: Settings → Pages → Build and deployment → Source: GitHub Actions, then add the repository variable
+# SMARTSELL_PAGES = true (Settings → Secrets and variables → Actions → Variables; CONTRIBUTING.md). Until then only the
+# link check runs, so a push never shows a failed deploy.
 
 on:
   push:
@@ -36,13 +37,16 @@ jobs:
       # Links, anchors and images must resolve before anything is published.
       - run: node --test scripts/website.test.mjs
       - run: node scripts/website.mjs --out _site
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - if: vars.SMARTSELL_PAGES == 'true'
+        uses: actions/configure-pages@v5
+      - if: vars.SMARTSELL_PAGES == 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: _site
 
   deploy:
     needs: build
+    if: vars.SMARTSELL_PAGES == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
