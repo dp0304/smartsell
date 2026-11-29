@@ -9,6 +9,7 @@ import type { CreatedConnection } from '../data/types';
 import { useViewContext } from '../data/use-view';
 import { useText } from '../parts';
 import { Badge, useHubWrite } from '../hub-parts';
+import { RELAY_NPM_PACKAGE, RELAY_NPM_PUBLISHED } from '../../../../../packages/agent-relay/src/npm-package';
 
 /** Hub facts for the setup wizard and the Agent page (§2.9, §2.12, §6.2). */
 
@@ -40,6 +41,9 @@ export const setupHubText = {
   relayStep1: ['1. 下載 relay，並把權杖檔移到 .smartsell 資料夾', '1. Download the relay and move the token file into the .smartsell folder'],
   relayStep2: ['2. 把 SmartSell 加進你用的 Agent（Codex 或 Claude Code，執行其中一行）', '2. Add SmartSell to your Agent (Codex or Claude Code: run the matching line)'],
   relayStep3: ['用 WorkBuddy 的話：在它的 MCP 設定新增一個 stdio 伺服器，指令是 node，參數如下（{home} 換成你的家目錄）', 'With WorkBuddy: add a stdio MCP server in its settings with command node and these arguments (replace {home} with your home folder)'],
+  // E52: the npx form, shown once smartsell-mcp is on npm (RELAY_NPM_PUBLISHED).
+  relayStep1Npm: ['1. 把權杖檔移到 .smartsell 資料夾（relay 由 npx 從 npm 下載，不用另外安裝）', '1. Move the token file into the .smartsell folder (npx fetches the relay from npm; nothing else to install)'],
+  relayStep3Npm: ['用 WorkBuddy 的話：在它的 MCP 設定新增一個 stdio 伺服器，照下面的指令與參數填（{home} 換成你的家目錄）', 'With WorkBuddy: add a stdio MCP server in its settings with this command and these arguments (replace {home} with your home folder)'],
   relayHomeUnix: ['/Users/你的使用者名稱', '/Users/your-name'], relayHomeWindows: ['C:\\Users\\你的使用者名稱', 'C:\\Users\\your-name'],
 } as const satisfies Record<string, Label>;
 
@@ -100,8 +104,11 @@ export type RelayOs = 'unix' | 'windows';
 /**
  * O5: the relay setup for one laptop system: download the relay and put the token file in place, then one line per Agent
  * (Codex, Claude Code) and the stdio entry for WorkBuddy. Windows gets real PowerShell (no curl, chmod or ~).
+ * E52: once smartsell-mcp is on npm (`npm` true), the Agents start it with `npx -y smartsell-mcp@latest` instead; on Windows
+ * through `cmd /c`, since npx is a .cmd script there.
  */
-export function relayCommands(origin: string, os: RelayOs, home: string) {
+export function relayCommands(origin: string, os: RelayOs, home: string, npm: boolean = RELAY_NPM_PUBLISHED) {
+  if (npm) return npxCommands(origin, os, home);
   if (os === 'windows') {
     const dir = '"$HOME\\.smartsell';
     const args = `node ${dir}\\relay.mjs" --hub ${origin} --token-file ${dir}\\token"`;
@@ -130,6 +137,25 @@ export function relayCommands(origin: string, os: RelayOs, home: string) {
 }
 function workbuddyEntry(origin: string, relay: string, token: string) {
   return JSON.stringify({ smartsell: { command: 'node', args: [relay, '--hub', origin, '--token-file', token] } }, null, 2);
+}
+function npxCommands(origin: string, os: RelayOs, home: string) {
+  const npx = ['-y', `${RELAY_NPM_PACKAGE}@latest`];
+  if (os === 'windows') {
+    const args = `cmd /c npx ${npx.join(' ')} --hub ${origin} --token-file "$HOME\\.smartsell\\token"`;
+    return {
+      install: ['New-Item -ItemType Directory -Force "$HOME\\.smartsell" | Out-Null', 'Move-Item -Force "$HOME\\Downloads\\token" "$HOME\\.smartsell\\token"'].join('\n'),
+      codex: `codex mcp add smartsell '--' ${args}`,
+      claude: `claude mcp add --scope user smartsell '--' ${args}`,
+      workbuddy: JSON.stringify({ smartsell: { command: 'cmd', args: ['/c', 'npx', ...npx, '--hub', origin, '--token-file', `${home}\\.smartsell\\token`] } }, null, 2),
+    };
+  }
+  const args = `npx ${npx.join(' ')} --hub ${origin} --token-file ~/.smartsell/token`;
+  return {
+    install: 'mkdir -p ~/.smartsell && mv ~/Downloads/token ~/.smartsell/token && chmod 600 ~/.smartsell/token',
+    codex: `codex mcp add smartsell -- ${args}`,
+    claude: `claude mcp add --scope user smartsell -- ${args}`,
+    workbuddy: JSON.stringify({ smartsell: { command: 'npx', args: [...npx, '--hub', origin, '--token-file', `${home}/.smartsell/token`] } }, null, 2),
+  };
 }
 const browserOs = (): RelayOs => {
   try { return /Windows/i.test(navigator.userAgent) ? 'windows' : 'unix'; } catch { return 'unix'; }
@@ -182,12 +208,12 @@ export function AgentConnectWays() {
         {([['unix', setupHubText.relayUnix], ['windows', setupHubText.relayWindows]] as const).map(([value, label]) =>
           <button key={value} type="button" aria-pressed={os === value} onClick={() => setOs(value)}>{l(label)}</button>)}
       </div>
-      <p className="muted hub-small">{l(setupHubText.relayStep1)}</p>
+      <p className="muted hub-small">{l(RELAY_NPM_PUBLISHED ? setupHubText.relayStep1Npm : setupHubText.relayStep1)}</p>
       <CommandBlock text={commands.install} />
       <p className="muted hub-small">{l(setupHubText.relayStep2)}</p>
       <CommandBlock text={commands.codex} />
       <CommandBlock text={commands.claude} />
-      <p className="muted hub-small">{fill(l(setupHubText.relayStep3), { home })}</p>
+      <p className="muted hub-small">{fill(l(RELAY_NPM_PUBLISHED ? setupHubText.relayStep3Npm : setupHubText.relayStep3), { home })}</p>
       <CommandBlock text={commands.workbuddy} />
       {error !== undefined && <ProblemNotice error={error} />}
     </section>

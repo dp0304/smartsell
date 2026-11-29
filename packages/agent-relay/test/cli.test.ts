@@ -3,12 +3,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test, { type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { handoffSocketPath, isHandoffMessage } from '../src/handoff.ts';
-import { loadRelaySettings, parseRelayArgs, relayMain } from '../src/cli.ts';
+import { loadRelaySettings, parseByteSize, parseRelayArgs, relayMain } from '../src/cli.ts';
 import { RELAY_VERSION } from '../src/version.ts';
 
 const token = `ss_command_${'b'.repeat(64)}`;
@@ -101,4 +101,36 @@ test('the esbuild bundle is one zero-dependency file that Node runs as the relay
   const code = await new Promise(resolve => child.once('exit', resolve));
   assert.equal(code, 0);
   assert.equal(JSON.parse(out.trim()).result.serverInfo.name, 'smartsell');
+});
+
+test('E52: SMARTSELL_HUB and SMARTSELL_TOKEN_FILE stand in for --hub and --token-file; --config and App mode never read them', async t => {
+  const dir = await relayDir(t, { hub_origin: 'https://hub.tail1234.ts.net' });
+  const credential = join(dir, 'credential');
+  const env = { SMARTSELL_HUB: 'https://env-hub.tail1234.ts.net', SMARTSELL_TOKEN_FILE: credential };
+  const fromEnv = await loadRelaySettings([], { env });
+  assert.deepEqual([fromEnv.hubOrigin, fromEnv.token, fromEnv.tokenFile], ['https://env-hub.tail1234.ts.net', token, credential]);
+  // Flags win over the environment; the token path may start with ~/ (HOME).
+  const flagged = await loadRelaySettings(['--hub', 'http://127.0.0.1:3401'], { env: { ...env, SMARTSELL_TOKEN_FILE: '~/agent-relay/credential', HOME: dirname(dir) } });
+  assert.deepEqual([flagged.hubOrigin, flagged.tokenFile], ['http://127.0.0.1:3401', credential]);
+  // --config: only config.json and its credential count.
+  assert.equal((await loadRelaySettings(['--config', join(dir, 'config.json')], { env })).hubOrigin, 'https://hub.tail1234.ts.net');
+  // App mode passes no env: its default config.json is used even when the shell has SMARTSELL_HUB set.
+  assert.equal((await loadRelaySettings([], { defaultConfigPath: join(dir, 'config.json') })).hubOrigin, 'https://hub.tail1234.ts.net');
+  await assert.rejects(loadRelaySettings([], { env: { SMARTSELL_HUB: 'https://env-hub.tail1234.ts.net' } }), /--token-file \(or SMARTSELL_TOKEN_FILE\)/);
+  await assert.rejects(loadRelaySettings([], { env: {} }), /SMARTSELL_HUB and SMARTSELL_TOKEN_FILE/);
+  await assert.rejects(loadRelaySettings(['--hub', 'http://hub.example.com'], { env }), /https/);
+});
+
+test('E52: --url-max-bytes and --url-timeout set the download limits for media_upload {url}', async t => {
+  assert.deepEqual(parseRelayArgs(['--url-max-bytes', '2GiB', '--url-timeout=600']), { urlMaxBytes: 2 * 1024 ** 3, urlTimeoutMs: 600_000 });
+  assert.equal(parseByteSize('500MiB'), 500 * 1024 ** 2);
+  assert.equal(parseByteSize('1.5GB'), 1.5e9);
+  assert.equal(parseByteSize('4294967296'), 4 * 1024 ** 3);
+  for (const bad of ['', '0', '-1', 'lots', '2 TiB']) assert.equal(parseByteSize(bad), undefined, bad);
+  assert.throws(() => parseRelayArgs(['--url-max-bytes', 'big']), /takes a size such as 2GiB/);
+  assert.throws(() => parseRelayArgs(['--url-timeout', '0']), /whole seconds from 1 to 86400/);
+  const dir = await relayDir(t, { hub_origin: 'https://hub.tail1234.ts.net' });
+  const settings = await loadRelaySettings(['--config', join(dir, 'config.json'), '--url-max-bytes', '1GiB', '--url-timeout', '60']);
+  assert.deepEqual(settings.urlLimits, { maxBytes: 1024 ** 3, timeoutMs: 60_000 });
+  assert.deepEqual((await loadRelaySettings(['--config', join(dir, 'config.json')])).urlLimits, {});
 });

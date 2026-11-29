@@ -1,0 +1,45 @@
+{
+  "name": "smartsell-mcp",
+  "version": "0.1.0",
+  "description": "SmartSell MCP relay (stdio) for Codex, Claude Code and WorkBuddy, plus the smartsell CLI for n8n, Dify and shell scripts. Media uploads are resumable and SHA-256 checked.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "type": "module",
+  "bin": {
+    "smartsell-mcp": "dist/smartsell-relay.mjs",
+    "smartsell-relay": "dist/smartsell-relay.mjs",
+    "smartsell": "dist/smartsell.mjs"
+  },
+  "files": [
+    "dist/smartsell-relay.mjs",
+    "dist/smartsell.mjs",
+    "README.md",
+    "LICENSE.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "smartsell",
+    "mcp",
+    "model-context-protocol",
+    "codex",
+    "claude-code",
+    "workbuddy",
+    "cli"
+  ],
+  "homepage": "https://github.com/dp0304/smartsell#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dp0304/smartsell.git",
+    "directory": "packages/agent-relay"
+  },
+  "bugs": {
+    "url": "https://github.com/dp0304/smartsell/issues"
+  },
+  "scripts": {
+    "prepack": "node ../scripts/build.mjs --npm ."
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

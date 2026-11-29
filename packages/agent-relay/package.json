@@ -4,17 +4,19 @@
   "type": "module",
   "version": "0.1.0",
   "license": "PolyForm-Noncommercial-1.0.0",
-  "description": "SmartSell stdio MCP relay: forwards MCP to the hub and handles media_upload locally (chunked, resumable, SHA-256).",
+  "description": "SmartSell stdio MCP relay: forwards MCP to the hub and handles media_upload locally (chunked, resumable, SHA-256), plus the smartsell CLI. Published to npm as smartsell-mcp from npm/ (E52).",
   "exports": {
     ".": "./src/index.ts"
   },
   "bin": {
-    "smartsell-relay": "bin/smartsell-relay.mjs"
+    "smartsell-relay": "bin/smartsell-relay.mjs",
+    "smartsell": "bin/smartsell.mjs"
   },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "build:npm": "node scripts/build.mjs --npm"
   }
 }
