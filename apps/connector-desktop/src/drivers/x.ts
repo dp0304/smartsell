@@ -3,7 +3,7 @@
 // read back (E40), the Post button is clicked at most once and only after
 // onBeforeClick() returned true. Blockers stop the flow.
 import { existsSync } from 'node:fs';
-import type { ClaimedJob, PublishPostPayload, XDefaults } from '../runtime/contracts.ts';
+import { X_LONG_POST_LIMIT, xWeightedLength, type ClaimedJob, type PublishPostPayload, type XDefaults } from '../runtime/contracts.ts';
 import { NodeNotClickable } from './cdp-page.ts';
 import { detectX, observeUntilCleared, toBlocker, type Detection } from './detect.ts';
 import { findStep, pathOf, patternOf } from './selectors.ts';
@@ -125,7 +125,7 @@ export class XDriver implements PublishDriver {
     if (!identity) return { ok: false, blocker: await this.#outdated(ctx, 'x.identity', 'prepare') };
     if (identity !== this.#expected(ctx)) return { ok: false, blocker: await toBlocker(ctx, 'identity_mismatch', 'prepare') };
     if (!ctx.mediaPaths.length || ctx.mediaPaths.some(path => !existsSync(path))) return { ok: false, blocker: await toBlocker(ctx, 'media_unavailable', 'prepare') };
-    if (normalize(payloadOf(job).caption.text).length > 25_000) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
+    if (xWeightedLength(payloadOf(job).caption.text) > X_LONG_POST_LIMIT) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
     return { ok: true, identity, handle: identity };
   }
 

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { CAPTION_RULES_MARKDOWN } from '@smartsell/contracts';
 import catalog from './catalog.json' with { type: 'json' };
 
 const HUB_TOOLS = ['smartsell_overview', 'machines_list', 'channels_list', 'channel_check', 'media_upload', 'post_schedule', 'post_update',
@@ -29,4 +30,9 @@ test('the posting Skill carries the phase-1 rules: one post_schedule, no invente
   for (const rule of ['`smartsell_overview`', '`media_upload`', '`post_schedule`', 'Never invent a caption', 'POST_RESULT_UNKNOWN', 'click_post', '`published`']) {
     assert.ok(text.includes(rule), rule);
   }
+});
+
+test('E53: the posting Skill carries the per-platform caption rules exactly as packages/contracts states them', () => {
+  const text = skills.find(({ id }) => id === 'smartsell-video-publish')!.text;
+  assert.ok(text.includes(`\n${CAPTION_RULES_MARKDOWN}\n`), 'copy CAPTION_RULES_MARKDOWN (packages/contracts/src/caption-limits.ts) into the Skill');
 });

@@ -8,6 +8,7 @@ import {
   TARGET, agentCredential, channelMachine, effectiveModeFor, fromAgent, hasDriver, isHubProvider, liveCheckLoginJob, localText,
   loginCheckedAt, mcpProvider, platformPostFor, problemCode, validZone, webUrl, workspaceZone,
 } from './model.js';
+import { assertCaptionsFit } from './caption-rules.js';
 import { agentPost, type AgentPost, type PostWarning } from './posts.js';
 import { invalidArguments, parseOperationBody, type ToolArgs } from './schemas.js';
 
@@ -192,6 +193,9 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
     if (chosen?.title && mcpProvider(account.provider) !== 'youtube') warnings.push({ code: 'caption_title_ignored', message: 'title is used by YouTube only; it was ignored for this channel.' });
     captions.set(account.id, { body: rendered, warnings, ...(chosen?.title && mcpProvider(account.provider) === 'youtube' && { title: chosen.title }) });
   }
+  // E53: per-platform limits (X weighted 280, TikTok 2,200 UTF-16, hashtag spacing) fail the whole call before anything is created.
+  assertCaptionsFit(ctx, accounts.map(account => ({ account, caption: captions.get(account.id)!.body,
+    source: (args.captions as Record<string, unknown> | undefined)?.[mcpProvider(account.provider)] ? `captions.${mcpProvider(account.provider)}` : 'captions.default' })), 'post_schedule');
   const firstText = (args.captions?.default ?? Object.values(args.captions ?? {})[0] as Caption | undefined)?.text?.trim();
   const title = (args.plan_tag ?? (firstText ? [...firstText].slice(0, 60).join('') : undefined) ?? media[0]!.filename).trim() || 'Post';
 

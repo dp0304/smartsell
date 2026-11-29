@@ -3,6 +3,7 @@ import { locate } from '../../../../../packages/domain/src/publishing/index.js';
 import { commitVariantRevision } from '../content/index.js';
 import { cancel, resubmitIfWaiting, submit, updateTarget } from '../planning/index.js';
 import { TARGET, latestJob, postStatus, problemCode, webUrl, workspaceZone } from './model.js';
+import { assertCaptionsFit } from './caption-rules.js';
 import { agentPost, type AgentPost } from './posts.js';
 import { resolveWhen } from './schedule.js';
 import { parseOperationBody } from './schemas.js';
@@ -69,6 +70,9 @@ export async function updatePost(ctx: Context, postId: string, body: unknown): P
   }
   const caption = args.caption!;
   const rendered = renderCaption(caption.text, caption.tags ?? []);
+  // E53: the same per-platform rules as post_schedule, before a new revision is committed.
+  const account = locate(ctx, 'social_account', target.social_account_id);
+  if (account) assertCaptionsFit(ctx, [{ account, caption: rendered, source: 'caption' }], 'post_update');
   const committed = await commitVariantRevision(ctx, String(target.content_variant_id), { body: rendered });
   if (!committed.changed) return { post: agentPost(ctx, target), approval_retained: true, changes: [] };
   const updated = locked(ctx, target, () => updateTarget(ctx, ctx.get(TARGET, target.id), { variant_revision_id: committed.revision_id }));

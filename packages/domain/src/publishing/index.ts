@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import { Problem, type Context, type Data, type Row } from '../../../contracts/src/module.js';
 import {
-  AUTOMATION_NOTICE_VERSION, DRIVER_PROVIDERS, RISK_ACK_PROVIDERS, riskAckCurrent, xWeightedLength,
+  AUTOMATION_NOTICE_VERSION, DRIVER_PROVIDERS, RISK_ACK_PROVIDERS, riskAckCurrent,
   type ChannelSettingsRecord, type EffectiveMode, type HubProvider, type Presence, type PublishWindow,
 } from '../../../contracts/src/phase1.js';
+import { checkCaption } from '../../../contracts/src/caption-limits.js';
 import { inWindows, localMinute, resolveLocal } from './time.js';
 export { inWindows, instant, localMinute, resolveLocal } from './time.js';
 
@@ -487,10 +488,13 @@ export function assessTarget(ctx: Context, target: Data, stage: Stage, drainingC
   if (platform === 'tiktok' && platformOptions.privacy_level === 'SELF_ONLY' && ['branded_content', 'both'].includes(String(platformOptions.commercial_disclosure))) add('caption_rules', 'blocker', 'TikTok branded content cannot be posted privately', {}, '/content');
   if (platform === 'tiktok' && Array.isArray(limits.privacy_level_options) && !limits.privacy_level_options.includes(platformOptions.privacy_level)) add('caption_rules', 'blocker', 'TikTok privacy option is unavailable for this account', {}, '/content');
   const defaultCaptionLimits: Record<string, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 };
-  if (settings && platform === 'x') {
-    const limit = settings.caption_limit ?? 280;
-    const length = xWeightedLength(caption);
-    if (length > limit) add('caption_rules', 'blocker', `文案超過 X 的 ${limit} 加權字元上限（目前 ${length}）`, { limit, length, measure: 'x_weighted' }, '/content');
+  // E53: the hub channels use the same counts as post_schedule and the drivers (X weighted ≤ caption_limit ?? 280; TikTok ≤ 2,200 UTF-16).
+  const hubCaption = settings && (platform === 'x' || platform === 'tiktok') ? checkCaption(platform, caption, settings.caption_limit) : null;
+  if (hubCaption) {
+    const { limit, length, measure } = hubCaption;
+    if (hubCaption.over_by > 0) {
+      add('caption_rules', 'blocker', measure === 'x_weighted' ? `文案超過 X 的 ${limit} 加權字元上限（目前 ${length}）` : `文案超過 TikTok 的 ${limit} 字元上限（目前 ${length}）`, { limit, length, measure }, '/content');
+    }
   } else {
     const captionLimit = settings?.caption_limit ?? limits.max_characters ?? limits.caption_max ?? defaultCaptionLimits[platform];
     if (typeof captionLimit === 'number' && Array.from(caption).length > captionLimit) add('caption_rules', 'blocker', 'Caption exceeds account format limit', settings ? { limit: captionLimit, length: Array.from(caption).length } : {}, '/content');

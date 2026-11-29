@@ -1,4 +1,5 @@
-import { REMOTE_CONTROL_OFF, type ChannelSummary, type Context, type Row } from '@smartsell/contracts';
+import { REMOTE_CONTROL_OFF, captionLimitFor, type ChannelSummary, type Context, type Row } from '@smartsell/contracts';
+import { channelSettingsOrDefault } from '../account/channel-settings.js';
 import { remoteBroker } from '../remote/broker.js';
 import { remoteSettings } from '../remote/settings.js';
 import { locate } from '../../../../../packages/domain/src/publishing/index.js';
@@ -123,6 +124,8 @@ export function channelsList(ctx: Context, filter: { provider?: string; machine_
       mode: channel.effective_mode, approval: channel.approval_mode,
       daily_cap: channel.daily_cap, scheduled_today: channel.scheduled_today, published_today: channel.published_today,
       window: channel.window, timezone: channel.timezone, lateness_limit_min: channel.lateness_limit_min,
+      // E53: the caption limit post_schedule checks for this channel (X weighted, TikTok UTF-16).
+      caption: captionLimitFor(mcpProvider(channel.provider), channelSettingsOrDefault(ctx, channel.channel_id).caption_limit),
       pause: pauseCompact(channel.pause),
       can_schedule: channel.can_schedule, blockers: channel.blockers, web_url: channel.web_url,
     })),

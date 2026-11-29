@@ -3,7 +3,7 @@
 // explicitly; code 7 / "Something went wrong" after Post is a hard stop: the
 // video is uploaded and the owner clicks Post. The driver never retries Post.
 import { existsSync } from 'node:fs';
-import type { ClaimedJob, PublishPostPayload, TikTokDefaults } from '../runtime/contracts.ts';
+import { TIKTOK_CAPTION_LIMIT, type ClaimedJob, type PublishPostPayload, type TikTokDefaults } from '../runtime/contracts.ts';
 import { detectTikTok, observeUntilCleared, toBlocker } from './detect.ts';
 import { findEvery, findStep, pathOf, patternOf, type Found } from './selectors.ts';
 import { checkAbort, enabled, normalize, parseJson, pollUntil, READBACK_CLICK_SKEW_MS, record, selectAllModifier, waitStep } from './steps.ts';
@@ -131,7 +131,7 @@ export class TikTokDriver implements PublishDriver {
     const ready = await this.#upload(ctx, 'prepare');
     if (!ready.ok) return ready;
     if (!ctx.mediaPaths.length || ctx.mediaPaths.some(path => !existsSync(path))) return { ok: false, blocker: await toBlocker(ctx, 'media_unavailable', 'prepare') };
-    if ((job.payload as PublishPostPayload).caption.text.length > 2200) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
+    if ((job.payload as PublishPostPayload).caption.text.length > TIKTOK_CAPTION_LIMIT) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
     return { ok: true, identity: seen.id, handle: seen.handle ?? null };
   }
 
