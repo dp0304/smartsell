@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createHandoffClient, handoffSocketPath } from './handoff.ts';
 import { RelayError, validateHubOrigin } from './hub-connection.ts';
@@ -8,7 +9,13 @@ import { runRelay, type RunRelayOptions } from './relay.ts';
 import { guardSocketTypeOfService } from './socket-guard.ts';
 import { RELAY_VERSION } from './version.ts';
 
-export interface RelaySettings { hubOrigin: string; token: string; dataDir: string; configPath?: string; tokenFile: string }
+export interface RelaySettings { hubOrigin: string; token: string; dataDir: string; configPath?: string; tokenFile?: string }
+
+/**
+ * E53: hosts that hand a connector's settings to a stdio server as environment variables (WorkBuddy's token form, or an
+ * `env` block in any MCP config) start the relay without flags: `npx -y smartsell-mcp@latest` with these two set.
+ */
+export const RELAY_ENV = { hub: 'SMARTSELL_HUB_URL', token: 'SMARTSELL_TOKEN' } as const;
 
 const USAGE = `SmartSell relay ${RELAY_VERSION}
 Usage: smartsell-relay [--mcp-relay] [--config <config.json>] [--hub <https origin>] [--token-file <path>]
@@ -16,6 +23,7 @@ Usage: smartsell-relay [--mcp-relay] [--config <config.json>] [--hub <https orig
                 the token is read from "credential" next to it unless --token-file is given.
   --hub         SmartSell hub origin, for example https://hub.tail1234.ts.net (overrides hub_origin).
   --token-file  File holding the agent connection token (mode 0600).
+Without flags the relay reads ${RELAY_ENV.hub} (the hub address) and ${RELAY_ENV.token} (the agent connection token).
 `;
 
 export function parseRelayArgs(argv: readonly string[]) {
@@ -41,6 +49,8 @@ export function parseRelayArgs(argv: readonly string[]) {
   return options;
 }
 
+const TOKEN_PATTERN = /^ss_command_[A-Za-z0-9_-]{60,500}$/;
+
 /** Read a small relay file without following links; `secret` files must be owner-only on POSIX (0600). */
 async function readRelayFile(path: string, limit: number, secret: boolean, platform: NodeJS.Platform) {
   const info = await lstat(path).catch(() => undefined);
@@ -58,10 +68,14 @@ async function readRelayFile(path: string, limit: number, secret: boolean, platf
 }
 
 /** Resolve hub origin, token and data directory from the command line (§6.2 relay command line). */
-export async function loadRelaySettings(argv: readonly string[], { defaultConfigPath, platform = process.platform }: { defaultConfigPath?: string; platform?: NodeJS.Platform } = {}): Promise<RelaySettings> {
+export async function loadRelaySettings(argv: readonly string[], { defaultConfigPath, platform = process.platform, env = process.env, homeDir }:
+  { defaultConfigPath?: string; platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; homeDir?: string } = {}): Promise<RelaySettings> {
   const args = parseRelayArgs(argv);
   const configPath = args.config ? resolve(args.config) : !args.hub && defaultConfigPath ? resolve(defaultConfigPath) : undefined;
-  let hub = args.hub;
+  // Flags and config.json win; the environment only fills what they leave out (E53).
+  const envHub = env[RELAY_ENV.hub]?.trim() || undefined;
+  const envToken = env[RELAY_ENV.token]?.trim() || undefined;
+  let hub = args.hub ?? (!configPath && envHub ? envHub.replace(/\/+$/, '').replace(/\/mcp$/, '') : undefined);
   if (configPath) {
     let parsed: unknown;
     try { parsed = JSON.parse(await readRelayFile(configPath, 64 * 1024, false, platform)); }
@@ -70,13 +84,22 @@ export async function loadRelaySettings(argv: readonly string[], { defaultConfig
     if (!hub && typeof origin !== 'string') throw new RelayError(`${configPath} has no hub_origin.`, `relay 設定檔缺少中樞位址。請在 SmartSell App 重新連接。`);
     hub ??= origin as string;
   }
-  if (!hub) throw new RelayError(`Pass --config, or --hub with --token-file.\n${USAGE}`);
+  if (!hub && envToken) {
+    throw new RelayError(`${RELAY_ENV.token} is set but ${RELAY_ENV.hub} is missing.`, `缺少 SmartSell 中樞位址（${RELAY_ENV.hub}）。請在連接器設定填入中樞網址，例如 https://<中樞>.ts.net。`);
+  }
+  if (!hub) throw new RelayError(`Pass --config, or --hub with --token-file, or set ${RELAY_ENV.hub} and ${RELAY_ENV.token}.\n${USAGE}`);
   // Refuse to start for anything but https or loopback http (§6.2).
   const hubOrigin = validateHubOrigin(hub);
   const tokenFile = args.tokenFile ? resolve(args.tokenFile) : configPath ? resolve(dirname(configPath), 'credential') : undefined;
-  if (!tokenFile) throw new RelayError(`--hub needs --token-file.\n${USAGE}`);
+  if (!tokenFile && envToken) {
+    if (!TOKEN_PATTERN.test(envToken)) {
+      throw new RelayError(`${RELAY_ENV.token} does not hold a SmartSell agent token.`, `${RELAY_ENV.token} 不是 SmartSell 的 Agent 權杖（應以 ss_command_ 開頭）。請在網頁 Agent 頁重新「建立連線並下載權杖檔」，把檔案內容整段貼到連接器設定。`);
+    }
+    return { hubOrigin, token: envToken, dataDir: join(homeDir ?? homedir(), '.smartsell') };
+  }
+  if (!tokenFile) throw new RelayError(`--hub needs --token-file (or set ${RELAY_ENV.token}).\n${USAGE}`, `缺少 Agent 權杖。請加上 --token-file，或在連接器設定填入 ${RELAY_ENV.token}。`);
   const token = (await readRelayFile(tokenFile, 1024, true, platform)).trim();
-  if (!/^ss_command_[A-Za-z0-9_-]{60,500}$/.test(token)) throw new RelayError(`${tokenFile} does not hold a SmartSell agent token.`, `憑證檔格式錯誤。請在 SmartSell 重新建立連線。`);
+  if (!TOKEN_PATTERN.test(token)) throw new RelayError(`${tokenFile} does not hold a SmartSell agent token.`, `憑證檔格式錯誤。請在 SmartSell 重新建立連線。`);
   return { hubOrigin, token, tokenFile, configPath, dataDir: dirname(configPath ?? tokenFile) };
 }
 

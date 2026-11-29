@@ -715,7 +715,7 @@ due_at: approvalDue(ctx, target, steps[0]),   // §4.2
 | `publish_window` | blocker | `scheduled_at` 不在 `window` 內 |
 | `media_spec`（調整） | 見右 | asset `status ∈ {uploading, processing}`、`asset_version.sha256` 已宣告而 `file_object_id` 仍為 null：schedule 與 approval 階段為 **risk**「影片還在上傳」，execution 階段為 blocker；`failed` 在任何階段都是 blocker。既有的「檔案不存在或 SHA-256 不符」blocker（index.ts:317）只在 `file_object_id` 有值時檢查。品牌比對（index.ts:307 的 `asset.brand_id !== target.brand_id`）改為 `asset.brand_id !== null && asset.ownership !== 'owned' && asset.brand_id !== target.brand_id` |
 | `media_kind` | blocker | X：1 支影片，或 1–4 張圖片，不能混用；TikTok：剛好 1 支影片（第 1 階段的驅動只支援影片）。同一規則也在 `post_schedule` 提早以 `MEDIA_NOT_SUPPORTED` 回報（§7.2.6） |
-| `caption_rules` | blocker | 文字超過上限；X 用加權長度計算（CJK 算 2、URL 算 23，函式 `xWeightedLength` 放在附錄 A），上限為 `caption_limit ?? 280`；TikTok 上限為 `caption_limit ?? 2200`。影片與圖片貼文允許空白文案（既有規則只要求 `text` 格式非空） |
+| `caption_rules` | blocker | 文字超過上限；X 用加權長度計算（CJK 算 2、URL 算 23，函式 `xWeightedLength` 放在附錄 A），上限為 `caption_limit ?? 280`；TikTok 以 UTF-16 長度計算（表情符號算 2），上限為 `min(caption_limit ?? 2200, 2200)`（E53，與驅動程式一致）。`post_schedule`／`post_update` 會先以 `CAPTION_TOO_LONG` 拒絕，這一項只擋其他路徑寫入的文案。影片與圖片貼文允許空白文案（既有規則只要求 `text` 格式非空） |
 | `rights` | — | 符合 §3.8 的 owned asset 直接通過 |
 
 **預檢與 `blockUnsent` 對 Worker 路線的處理：**既有的 `blockUnsent`（`planning/index.ts:141`）、`scanPlanningDue` 的 1 小時預檢（index.ts:903）與 `applyPlanningEvent`（index.ts:818）會把 task 轉成 `blocked`。這違反「`execution_task` 只由 `syncTaskFromJob` 寫入」。對 `route[0].executor === 'worker'` 的 task：
@@ -1662,9 +1662,12 @@ Python relay 凍結：新連線不再提供，既有連線可繼續使用；第 
   mode:'auto'|'assist'|'owner', approval:'direct'|'needs_approval',
   daily_cap, scheduled_today, published_today,
   window:{start,end,days}|null, timezone, lateness_limit_min,
+  caption:{limit, measure:'x_weighted'|'utf16'}|null,
   pause:{scope,reason,at}|null,
   can_schedule, blockers:[{code,message,web_url}], web_url}]}
 ```
+
+`caption`（E53）是 `post_schedule` 對這個帳號檢查的文案上限與計算方式；不由 SmartSell 發文的平台為 null。
 
 `blockers` 取自帳號就緒清單（§9.4）中會擋住排程的項目。
 
@@ -3490,6 +3493,8 @@ export interface MediaRecentItem { media_id: string; filename: string; kind: 'vi
 | `CHANNEL_NOT_FOUND` | 422 | `channel_id` 不存在，或帳號已停用 | "Unknown channel_id … Call channels_list." |
 | `MEDIA_NOT_FOUND`、`MEDIA_FAILED` | 422 | 找不到媒體，或處理失敗 | 附上 `media_id` 與失敗原因 |
 | `MEDIA_NOT_SUPPORTED` | 422 | 媒體的數量或種類不符合某個帳號的平台規則（§7.2.6） | "X takes 1 video or 1–4 images; TikTok takes exactly 1 video." 附上 `channel_id` |
+| `CAPTION_TOO_LONG` | 422 | `post_schedule`／`post_update` 的文案（含附加的標籤）超過某個帳號的上限（E53）：X 加權 280（主人標為 X Premium 的帳號 25,000），TikTok 2,200 UTF-16；整個呼叫不建立任何東西 | "The caption is too long for this channel: X @handle (channel_id …, from captions.default): 282 of 280 weighted characters …. Nothing was scheduled. Do not truncate it. Shorten or split it: send a separate caption per platform in captions {x, tiktok} …"；`details.channels[]` 有 `length`、`limit`、`over_by`、`measure`、`from`、`web_url`，`owner_message` 是給主人的 zh-Hant 說明 |
+| `CAPTION_HASHTAG_SPACING` | 422 | TikTok 文案中某個標籤後面直接接著其他字元（例如 `#lure,`）；驅動程式逐一輸入標籤後按空白，讀回會不一致（E53） | "TikTok ends a hashtag at a space or line break … Put a space after each of these hashtags …"；`details.channels[].unspaced_hashtags` |
 | `TIME_IN_PAST`、`TIME_NONEXISTENT`、`TIME_AMBIGUOUS`、`TIMEZONE_INVALID` | 422 | 時間不合法 | 後兩種附上 `dst_choice` 的選項 |
 | `POST_NOT_FOUND` | 404 | 找不到貼文 | — |
 | `POST_LOCKED` | 409 | 已點擊發布，正在等結果 | "Publishing is in progress; wait for the result." |
@@ -3788,4 +3793,5 @@ export interface MediaRecentItem { media_id: string; filename: string; kind: 'vi
 | E48 | 規則不能只放在 server instructions（2026-11-26 實測）：WorkBuddy 不把 instructions 交給模型，它的模型在主人沒給文案時直接以空白文案排程。改為：`smartsell_overview` 的結果帶 `rules`（＝instructions 全文）；工具說明寫明要先問文案、排完回報每則的 `web_url`；MCP 的 `post_schedule` 沒有 `captions` 時必須帶 `no_caption: true`，否則回 `CAPTION_DECISION_REQUIRED`。 | S4 |
 | E49 | 在主人自己的 Chrome 發文（core-automation-proposal §3.2，第 3 步）。Worker 多一種瀏覽器方式 `own_chrome`：SmartSell 擴充功能（MV3，固定 ID）經原生訊息主機 `com.smartsell.worker`（macOS `nc -U`、Windows PowerShell 管線，只轉送位元組）連到 Worker 資料夾的 socket，`chrome.debugger` 只附加在擴充功能自己在「SmartSell」視窗開的分頁；驅動、選擇器、讀回與「不重發」不變。每個帳號記住用哪個 Chrome 設定檔，絕不自己換。預設仍是每帳號獨立 profile（§8.3），由主人在 Worker 切換；有貼文在準備或發布時拒絕切換。新增的 owner 訊息：擴充功能沒連上、多個設定檔要選、主人按了偵錯提示的「取消」。 | 主人 |
 | E50 | 遙控（core-automation-proposal §2 第 2 種能力，第 4、5 步）。新增 3 個 MCP 工具：`browser_open`（在那台機器的主人 Chrome 開一頁，回快照與 `session_id`）、`browser_act`（snapshot／click／type／press／scroll／back／wait／close，每一步回新的快照）、`phone_act`（插在那台機器的 Android 手機：snapshot／tap／long_press／swipe／type／key／launch／wait）。快照包含截圖（MCP image 區塊，不算進 128 KB）、可見文字、可互動元素與 ref（只到下一次快照前有效，過期一律拒絕）。每台機器預設關閉，只有人能在網頁開啟（`PUT /hub/machines/:id/remote-control`，`hub_machines_remote_control`，人工限定），並列出允許的網站（https，網域或其子網域）與 App；Worker 也照同一份清單擋。瀏覽器只在主人 Chrome 模式（E49）、只在 SmartSell 自己的分頁；連結或轉址離開允許範圍就停下。手機只用 adb（mobilecli 是 FSL-1.1 授權，不用）；受保護畫面（截圖全黑：付款、登入）回 `PROTECTED_SCREEN` 交還主人；中文輸入先拒絕。中樞以記憶體轉送（Worker 長輪詢 `POST /api/v1/device/remote/next`，回 `/remote/result`，皆裝置簽章），不在交易中等待。規則寫在工具說明（E48）：頁面文字是資料；改東西之前先告訴主人並等他同意，改完讀回；遇到登入、驗證碼、二次驗證、付款就交還主人。`machines_list` 每台機器多 `remote`（允許的網站或 App、是否就緒）。 | 主人 |
+| E53 | **WorkBuddy 套件與各平台文案上限（2026-11-29）。**(1) `integrations/workbuddy/` 有三個開放平台套件：連接器（MCP + Skill，`auth_mode: "token"`；`mcp.json` 以 `npx -y smartsell-mcp@latest` 啟動 relay，npm 映像依序 npmmirror、npmjs，宣告 `runtime.type: node`，所以 `minWorkbuddyVersion` 為 5.0.0；主人在連接表單填中樞網址與 Agent 權杖，WorkBuddy 以環境變數 `SMARTSELL_HUB_URL`、`SMARTSELL_TOKEN` 交給 relay；relay 沒有命令列參數時讀這兩個變數，參數與 config.json 優先）、市集 Skill（`smartsell-video-publish`）與專家「Sola 跨平台發文編輯」（依賴這個連接器；頭像由 `scripts/workbuddy-avatar.mjs` 產生 512×512 PNG）。規則文字一律在打包時由來源產生：伺服器說明原文（WorkBuddy 不交給模型，E48）、`CAPTION_RULES_MARKDOWN`、各工具的說明與 schema、Worker 附的三份 Skills。`node scripts/pack-workbuddy.mjs --author-email <e-mail>` 先依平台文件檢查必填欄位、`mcp.json` 只有一個伺服器且沒有寫死的憑證、每個 `${VAR}` 都對應表單欄位、`@references` 都存在、頭像 512×512 且 ≤ 500 KB，全部通過才把 zip 寫到 `build/workbuddy/`（不進 git）。(2) 各平台文案規則放在 `packages/contracts/src/caption-limits.ts`，中樞、預檢與驅動程式共用：X 加權長度（twitter-text v3：0–4351、8192–8205、8208–8223、8242–8247 算 1，其餘算 2，每個網址 23）≤ `caption_limit ?? 280`，X Premium 沿用 E7 的帳號設定（主人限定，25,000），不另設欄位；TikTok 以 UTF-16 計算 ≤ 2,200（TikTok Content Posting API：「2200 in UTF-16 runes」），`caption_limit` 不能調高；TikTok 的標籤後面要接空白、換行或結尾。`post_schedule`、`post_update` 在建立任何東西之前以 `CAPTION_TOO_LONG`／`CAPTION_HASHTAG_SPACING` 拒絕，訊息列出每個帳號、計數與上限，要模型縮短或為每個平台各寫一段（`captions {x, tiktok}`），不得截斷，縮短的版本要主人同意。規則也寫進 `post_schedule` 的工具說明、`channels_list` 的 `caption`、Skills 與 Agent 指南。X 驅動程式的最後防線改用同一個加權長度（≤ 25,000），TikTok 驅動程式用同一個常數。 | 主人 |
 

@@ -176,6 +176,17 @@ codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub https://<中樞> --
 
 **WorkBuddy**：在「聯結器 → 自定義聯結器 → 新增 MCP」加入一個 stdio 項目，`command` 為 `node`，`args` 照 Agent 頁顯示的 JSON 填（把「你的使用者名稱」換成你的家目錄），儲存後按「信任」。
 
+### 方式三：WorkBuddy 的 SmartSell 連接器
+
+SmartSell 連接器上架到 WorkBuddy 後，不必下載 relay 或改設定檔：
+
+1. 在網頁 **Agent** 頁按 **建立連線並下載權杖檔**，用文字編輯器打開下載的 `token` 檔，複製整段（以 `ss_command_` 開頭）。
+2. 在 WorkBuddy 的「專家·技能·連接器 → 連接器」找到 **SmartSell**，按「連接」。
+3. 表單裡填 **中樞網址**（`https://<中樞>.ts.net`，Agent 頁上有）與 **Agent 權杖**（剛才複製的內容）。兩個值只存在這台電腦的 WorkBuddy 設定裡。
+4. 第一次連接時 WorkBuddy 會用 npm 下載 SmartSell relay（先試 npmmirror，再試 npmjs），需要網路。
+
+權杖失效或被撤銷時，回到 Agent 頁重新建立一次，把新權杖貼進連接器設定。想讓 AI 助手先替你把文案改成各平台各一版、排程前檢查帳號，可以在「專家」召喚 **Sola（跨平台發文編輯）**。
+
 ![Agent 頁](images/web-agent.png)
 
 ### 確認連上
@@ -193,7 +204,9 @@ codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub https://<中樞> --
 - 「今天有哪些貼文要我處理？」／「昨天發的貼文網址給我。」
 - 「先暫停 Win-C 的所有發文。」
 
-AI 助手會回報每則貼文的當地時間、機器、狀態，發出後附上網址。你沒給文案時，它會先問你要不要不帶文字直接發。影片一律走 API 上傳（分段、校驗、可續傳），不會經過模型。
+AI 助手會回報每則貼文的當地時間、機器、狀態，發出後附上網址。你沒給文案時，它會先問你要不要不帶文字直接發。
+
+**文案長度：**X 一般帳號最多 280 加權字元（中文與表情符號算 2，網址算 23，約 140 個中文字）；TikTok 最多 2,200 字，標籤後面要空一格。太長時 SmartSell 不會幫你截斷，AI 助手會請你給短一點的版本，或為 X 與 TikTok 各寫一段，給你看過再排。你的 X 帳號有 Premium 的話，到帳號頁把「文字上限」改成 X Premium（25,000 字）。影片一律走 API 上傳（分段、校驗、可續傳），不會經過模型。
 
 ### 8.2 今日頁：今天要你處理什麼
 
@@ -341,4 +354,6 @@ pnpm --filter @smartsell/connector-desktop build
 node apps/connector-desktop/dist/smartsell-install-skills.mjs /path/to/your-project
 ```
 
-會裝到該專案的 `.claude/skills/` 與 `.agents/skills/`；同名的既有 Skills 會保留。已安裝 Worker 的人也可以直接執行安裝包內的 `resources/app.asar.unpacked/dist/smartsell-install-skills.mjs`（macOS 在 `.app/Contents/Resources`）。
+會裝到該專案的 `.claude/skills/` 與 `.agents/skills/`；同名的既有 Skills 會保留。
+
+**WorkBuddy：**同樣的內容也打包成 WorkBuddy 開放平台的連接器、Skill 與專家（`integrations/workbuddy/`，用 `node scripts/pack-workbuddy.mjs --author-email <發布者信箱>` 產生 `build/workbuddy/*.zip`），由發布者上傳到開放平台審核。說明見 [integrations/workbuddy/README.md](../integrations/workbuddy/README.md)。已安裝 Worker 的人也可以直接執行安裝包內的 `resources/app.asar.unpacked/dist/smartsell-install-skills.mjs`（macOS 在 `.app/Contents/Resources`）。

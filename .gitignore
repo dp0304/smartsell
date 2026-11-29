@@ -2,6 +2,7 @@
 node_modules/
 .pnpm-store/
 .turbo/
+/build/
 **/dist/
 **/coverage/
 **/test-results/

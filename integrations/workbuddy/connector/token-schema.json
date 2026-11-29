@@ -1,0 +1,32 @@
+{
+  "title": "連接你的 SmartSell 中樞",
+  "title_en": "Connect your SmartSell hub",
+  "description": "填入你自己的中樞網址與 Agent 權杖。兩者只存在這台電腦的 WorkBuddy 設定裡，連線時交給本機的 SmartSell relay，不會寫進對話。",
+  "description_en": "Enter your own hub address and agent token. Both stay in WorkBuddy's settings on this computer and go only to the local SmartSell relay, never into the conversation.",
+  "docUrl": "https://gitee.com/yueshutech/smartsell/blob/master/docs/user-guide.md",
+  "docLabel": "如何取得中樞網址與 Agent 權杖？（操作手冊第 7 節）",
+  "docLabel_en": "How do I get the hub address and agent token? (User guide, section 7)",
+  "fields": [
+    {
+      "key": "SMARTSELL_HUB_URL",
+      "label": "中樞網址",
+      "label_en": "Hub address",
+      "type": "text",
+      "required": true,
+      "placeholder": "https://<中樞>.ts.net",
+      "placeholder_en": "https://<hub>.ts.net",
+      "description": "網頁 Agent 頁顯示的中樞網址，以 https:// 開頭（結尾的 /mcp 可有可無）。",
+      "description_en": "The hub address shown on the web app's Agent page, starting with https:// (a trailing /mcp is fine)."
+    },
+    {
+      "key": "SMARTSELL_TOKEN",
+      "label": "Agent 權杖",
+      "label_en": "Agent token",
+      "type": "password",
+      "required": true,
+      "placeholder": "ss_command_…",
+      "description": "在網頁 Agent 頁按「建立連線並下載權杖檔」，用文字編輯器打開下載的 token 檔，整段貼上。權杖失效或被撤銷時，重新建立一次再貼上。",
+      "description_en": "On the web app's Agent page, click \"Create connection and download token file\", open the downloaded token file in a text editor and paste all of it. If the token expires or is revoked, create a new one and paste it here."
+    }
+  ]
+}
