@@ -2,83 +2,120 @@
 
 [繁體中文](README.md)
 
-SmartSell lets the AI assistant on your own computer (Codex, Claude Code or WorkBuddy) direct several of your computers to post on social media **inside your own, already signed-in Chrome**, and report the results back. A web dashboard shows what needs you today, every machine and account, the calendar and the outcome of every post.
+[![CI](https://github.com/dp0304/smartsell/actions/workflows/ci.yml/badge.svg)](https://github.com/dp0304/smartsell/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE.md)
 
-**Who it is for:** solo sellers and creators (and small teams) with several social accounts spread over several computers, who want to say "post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C" instead of uploading by hand in each dashboard.
+A self-hosted tool for posting to many social accounts. You tell the AI assistant on your laptop (Codex, Claude Code or WorkBuddy) what to post; SmartSell hands it to the computer the account lives on, which posts it in that computer's everyday Chrome and reports back.
 
-**Keywords:** social media for creators, multiple accounts, cross-posting, scheduled posts, AI assistant, MCP, X (Twitter), TikTok, Codex, Claude Code, WorkBuddy
+It currently supports video posts on X and TikTok.
 
-![Today: what needs you](docs/images/web-today-en.png)
+![Today page](docs/images/web-today-en.png)
 
-## What it does
+## Features
 
-- **Scheduled posts**: video posts to X and TikTok, published on time by the machine each account is bound to, inside your own Chrome, with the post URL read back. Media goes up through the API in checked, resumable chunks and never passes through the model.
-- **You decide what to see first**: per account, "post what the Agent schedules" or "I approve on the web"; the Worker clicks "Post" only after you accept that risk for the account, otherwise it prepares the post and waits for you.
-- **It stops instead of guessing**: sign-in prompts, captchas and two-factor checks always stop and notify you (web, laptop, phone push); a post whose result is unknown is never re-posted, and a missed time is never made up without you.
-- **Three ways to publish**: the Worker posts, it prepares and waits for you to click, or (TikTok) **it saves a platform draft you post yourself**; a TikTok cover image can be given and is cropped to portrait. When a platform stops a post, the web app quotes the platform's own message.
-- **Results and comments**: for posts SmartSell published, it reads the public counts (views, likes, reposts…) from 1 hour to 7 days after publishing; it can read comments and, once you allow it, reply (off by default, with caps, a ledger of every reply, and a full stop on any platform challenge).
-- **Remote control** (off by default, per machine): once you turn it on and list the allowed sites or apps, the assistant can look at and operate that machine's Chrome or a plugged-in Android phone step by step — a store backend, say; with ADBKeyboard installed and enabled by you, the phone can also type Chinese.
-- **Across machines**: copy an account's sign-in from one of your computers to another (end-to-end encrypted, started only by you); give each machine one proxy used only for X and TikTok.
-- **A live check before going live**: `pnpm live-check` dry-runs every account on its own machine (never clicking Post) and writes a report with screenshots.
+- Scheduled posts, published on time by the computer the account is bound to, with the post URL read back
+- Per account: post right away, or wait for your approval in the web app
+- Or just prepare the post and stop before "Post" so you click it yourself; on TikTok, save it as a draft or set a cover image
+- Stops and notifies you on sign-in prompts, captchas and two-factor checks; a post whose result is unknown is not re-posted
+- Reads views, likes and reposts of published posts, reads comments, and replies once you allow it
+- Remote control: let the assistant operate a computer's Chrome or an Android phone plugged into it (off by default, limited to the sites and apps you allow)
+- Copy an account's sign-in from one computer to another; set one proxy per computer
+- Web dashboard: what needs you today, a calendar, and the state of every computer and account
+
+## How it works
 
 ```
-Laptop: Codex / Claude Code / WorkBuddy ──MCP──▶ Hub (an always-on computer at home, over Tailscale)
-                                                  │ each account is bound to one machine
-                                 ┌────────────────┴────────────────┐
-                         SmartSell Worker on Mac-B          SmartSell Worker on Win-C
-                         posts to X in your Chrome          posts to TikTok in your Chrome
+Laptop: Codex / Claude Code / WorkBuddy
+   │ MCP
+   ▼
+Hub (an always-on computer)
+   │ sends each post to the computer its account is bound to
+   ├──▶ Mac-B: SmartSell Worker → Chrome → X
+   └──▶ Win-C: SmartSell Worker → Chrome → TikTok
 ```
 
-> **Know the platform rules.** X's automation rules forbid scripting the website and TikTok's terms restrict automation; accounts can be limited or suspended. SmartSell never spoofs fingerprints, evades detection or solves captchas, and before the Worker may click "Post" for an account you confirm that risk for that account in the web app; otherwise the Worker prepares the post and waits for you to click. Whether and where to use it is your decision.
+The hub schedules posts, hands them out and serves the dashboard. Each posting computer runs the SmartSell Worker, which drives your own Chrome through a Chrome extension, using the accounts you are already signed in to. All computers are on one Tailscale network and nothing is exposed to the internet. Videos are uploaded from the laptop to the hub in chunks and never pass through the AI model.
 
-**License:** free for noncommercial use ([PolyForm Noncommercial 1.0.0](LICENSE.md)). Running accounts or a shop that make money, or operating accounts for clients, is commercial use and needs a separate commercial license; see [License](#license) below.
+## Platform rules
 
-## Quick start
+X's automation rules forbid scripting the website and TikTok's terms restrict automation, so accounts that post through SmartSell may be limited or suspended. SmartSell does not spoof browser fingerprints, evade detection or solve captchas. Before the Worker may click "Post" for an account, you confirm that risk for that account in the web app; otherwise the Worker only prepares the post and you click it yourself. Whether to use it, and on which accounts, is up to you.
 
-The step-by-step manual with screenshots is [docs/user-guide.md](docs/user-guide.md) (Traditional Chinese). There are no prebuilt installers yet: the hub and the Worker installers are built from source (Node.js 24); the install script does it for you.
+## Status
 
-1. **Install the hub** on an always-on Mac or Windows computer with Tailscale:
+Early release, still being checked on real machines and accounts.
 
-   ```bash
-   git clone https://github.com/dp0304/smartsell.git ~/smartsell   # or the Gitee mirror https://gitee.com/yueshutech/smartsell.git
-   cd ~/smartsell && bash scripts/install-hub.sh
-   ```
+- There are no prebuilt installers; the hub and the Worker are built from source by the install script
+- The installers are not code-signed, so the OS warns the first time you open them
+- The page elements used by drafts, covers, metrics and comments have not been verified on real accounts yet
 
-   Open the printed setup URL from a browser on your tailnet and create the owner account; the web app's setup wizard guides the rest. Details: [docs/hub-setup.md](docs/hub-setup.md).
-2. **Pair each posting machine**: download the Worker from the setup wizard, install it, paste the hub address, name the machine (e.g. Mac-B) and authorize it in the browser. The installers are not code-signed yet.
-3. **Use your own Chrome**: click "use my own Chrome" in the Worker and load the SmartSell extension as the App shows (about a minute). See [the Worker README](apps/connector-desktop/README.md).
-4. **Add accounts** in the Worker (X or TikTok), then finish each account's checklist in the web app: approval mode, the click-Post risk confirmation, TikTok defaults, a dry run.
-5. **Connect your AI assistant**: the laptop mode of the same App, or the Node relay commands on the web app's Agent page (Codex, Claude Code and WorkBuddy all work; download `relay.mjs` from your hub, or, once `smartsell-mcp` is on npm, run `npx -y smartsell-mcp@latest`). WorkBuddy can also use the connector package in `integrations/workbuddy/` (enter your hub address and token when connecting). Tools without MCP (n8n, Dify, shell scripts) use the `smartsell` command line from the same package ([packages/agent-relay/npm/README.md](packages/agent-relay/npm/README.md)).
-6. **Ask** it to post: "post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C". It reports each post's local time, machine, status and URL; approvals, risk confirmations, resuming and confirming results stay with you in the web app.
+The full list is under "目前的限制" (current limits) in the [manual](docs/user-guide.md#13-目前的限制).
 
-## Tools the assistant sees
+## Install
 
-12 posting tools (`smartsell_overview`, `machines_list`, `channels_list`, `channel_check`, `media_upload`, `post_schedule`, `post_update`, `posts_list`, `post_get`, `post_metrics`, `task_get`, `publishing_pause`), 2 comment tools (`comments_list`, `comment_reply`; a reply is a dry run until you turn replies on and accept the risk) and 3 remote-control tools (`browser_open`, `browser_act`, `phone_act`) that work only on a machine where you turned remote control on. Through the relay, media is uploaded in SHA-256-checked, resumable chunks, and a video on the web can be given as a link that the relay downloads on the laptop (the hub never fetches links); a client that talks HTTP to the hub directly gets a single-use upload URL from `media_upload` and runs one `curl`.
+You need:
 
-## Documentation (Traditional Chinese)
+- An always-on Mac or Windows computer for the hub, with git, Node.js 24, ffmpeg and Tailscale
+- Google Chrome on each posting computer
+- Codex, Claude Code or WorkBuddy on your laptop
 
-- [Owner's manual](docs/user-guide.md): install, daily use, remote control, troubleshooting, with screenshots
-- [Hub setup and maintenance](docs/hub-setup.md): every command, expected output and error; service, backups, updates, Worker installers
-- [SmartSell Worker](apps/connector-desktop/README.md): the Worker App, your own Chrome and the extension
-- [Owner's acceptance checklist](docs/restructure/phase1-owner-checklist.md): step-by-step checks on real machines and accounts
-- [Agent guide](docs/agent-guide.md): rules for the AI assistant
-- [Tutorial video script](docs/video-script.md): a five-minute walkthrough, scene by scene, with the web scenes recorded automatically
+On the hub:
 
-## Develop
+```bash
+git clone https://github.com/dp0304/smartsell.git ~/smartsell   # Gitee mirror: https://gitee.com/yueshutech/smartsell.git
+cd ~/smartsell
+bash scripts/install-hub.sh
+```
+
+On Windows, run `powershell -ExecutionPolicy Bypass -File scripts\install-hub.ps1 -Mode boot` in an administrator PowerShell.
+
+The script ends by printing a setup URL. Open it in a browser on your Tailscale network, create the owner account, then follow "Get started" in the web app to pair the posting computers, add accounts and connect your AI assistant. The [manual](docs/user-guide.md) (Traditional Chinese) covers every step with screenshots; hub details are in [docs/hub-setup.md](docs/hub-setup.md).
+
+## Usage
+
+On a Mac laptop you can install the SmartSell App and choose "this is my laptop"; it writes the Codex or Claude Code configuration for you. To connect by hand, download a token file from the web app's Agent page and run (Claude Code shown):
+
+```bash
+mkdir -p ~/.smartsell
+curl -fsSL https://<hub>/agent/relay.mjs -o ~/.smartsell/relay.mjs
+mv ~/Downloads/token ~/.smartsell/token && chmod 600 ~/.smartsell/token
+claude mcp add --scope user smartsell -- node ~/.smartsell/relay.mjs --hub https://<hub> --token-file ~/.smartsell/token
+```
+
+For Codex and WorkBuddy, see [section 7 of the manual](docs/user-guide.md#7-連接你的-ai-助手). Then just ask:
+
+```
+Post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C, caption "New lure test"
+```
+
+The assistant reports each post's time, computer, status and URL. Decisions such as approvals and risk confirmations can only be made by you in the web app.
+
+The assistant sees 17 tools (12 for posting, 2 for comments, 3 for remote control); see the [agent guide](docs/agent-guide.md). Tools without MCP support, such as n8n, Dify or shell scripts, can use the [`smartsell` command line](packages/agent-relay/npm/README.md).
+
+## Documentation
+
+Most documents are in Traditional Chinese.
+
+- [Manual](docs/user-guide.md)
+- [Hub setup and maintenance](docs/hub-setup.md)
+- [SmartSell Worker](apps/connector-desktop/README.md)
+- [Agent guide](docs/agent-guide.md)
+- [Acceptance checklist](docs/restructure/phase1-owner-checklist.md)
+- [Phase 1 design](docs/restructure/phase1-design.md)
+- [Legacy features](docs/legacy.md)
+
+## Development
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
-pnpm dev        # API on 127.0.0.1:3401, web on 127.0.0.1:5173
-pnpm verify     # the same checks as CI
+pnpm dev      # API on 127.0.0.1:3401, web on 127.0.0.1:5173
+pnpm verify   # the same checks as CI
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and, for security reports, [SECURITY.md](SECURITY.md). The design of record is [docs/restructure/phase1-design.md](docs/restructure/phase1-design.md) (Traditional Chinese).
+Requires Node.js 24 and pnpm 10. See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute and [SECURITY.md](SECURITY.md) to report security issues.
 
 ## License
 
-SmartSell's source is public under the [PolyForm Noncommercial License 1.0.0](LICENSE.md); it is not an OSI open-source license. This summary is not the license; [the terms](LICENSE.md) govern.
+[PolyForm Noncommercial 1.0.0](LICENSE.md). This is not an OSI-approved open-source license.
 
-- **Free:** any noncommercial purpose — personal study, research and testing, hobby projects with no commercial application, and use by charities, schools, public research organizations and government institutions. You may change and share it if you pass on the terms (or their URL) and the `Required Notice:` line.
-- **Commercial license needed:** running accounts, a shop or a brand that make money, operating accounts for clients, or offering it (or a changed version) as a paid service. Open an issue on GitHub or Gitee titled "Commercial license" (no details needed) and we will contact you.
-- Third-party packages keep their own licenses.
+You may use, change and share it for free for any noncommercial purpose. Running accounts or a shop that make money, managing accounts for clients, or offering it as a paid service is commercial use and needs a separate license: open an issue on GitHub or Gitee titled "Commercial license".
