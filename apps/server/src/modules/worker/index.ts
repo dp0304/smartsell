@@ -66,7 +66,8 @@ function confirmResult(ctx: Context, { params, body }: Input) {
   only(body, ['url']);
   const { job } = postJob(ctx, params.id);
   const started = !!job.started_at;
-  if (!['outcome_unknown', 'unreported', 'result_pending', 'submitting'].includes(String(job.status)) && !(started && ['needs_owner', 'releasing', 'running'].includes(String(job.status)))) {
+  // E54: a post saved as a platform draft is confirmed the same way once the owner posted it on the platform.
+  if (!['outcome_unknown', 'unreported', 'result_pending', 'submitting', 'draft_saved'].includes(String(job.status)) && !(started && ['needs_owner', 'releasing', 'running'].includes(String(job.status)))) {
     throw new Problem(409, job.status === 'succeeded' ? 'POST_FINAL' : 'JOB_INVALID_STATE', job.status === 'succeeded' ? 'Final. Use post_schedule to post again.' : '這則貼文目前不需要確認結果');
   }
   const post = confirmedPost(ctx, job, body.url);
@@ -78,7 +79,8 @@ function confirmResult(ctx: Context, { params, body }: Input) {
   }
   addEvent(ctx, job, 'owner_confirmed', { url: post.url, external_post_id: post.external_post_id, previous_status: job.status }, { actor: 'human' });
   const next = setJob(ctx, job, {
-    status: 'succeeded', owner_confirmed: true, finished_at: ctx.now, blocker: null, submitted_by: job.submitted_by ?? (job.mode === 'assist' ? 'owner' : 'auto'),
+    status: 'succeeded', owner_confirmed: true, finished_at: ctx.now, blocker: null,
+    submitted_by: job.status === 'draft_saved' ? 'owner' : job.submitted_by ?? (job.mode === 'assist' ? 'owner' : 'auto'),
     result: { url: post.url, external_post_id: post.external_post_id, published_at: ctx.now, evidence_sha256: [], late_by_sec: 0 },
   });
   return { job_id: next.id, status: next.status, url: post.url, platform_post_id: locate(ctx, 'publish_target', params.id)?.platform_post_id ?? null };
@@ -115,16 +117,20 @@ function retryPost(ctx: Context, { params, body }: Input) {
 
 function resumeJob(ctx: Context, { params, body }: Input) {
   requireHuman(ctx, 'hub_jobs_resume');
-  only(body, []);
+  only(body, ['without_cover']);
+  if (body.without_cover !== undefined && typeof body.without_cover !== 'boolean') throw invalid('without_cover', 'without_cover 需為 true 或 false');
   const job = ctx.get(JOB, params.id);
   const blocker = job.blocker as Blocker | null;
   if (job.status !== 'needs_owner' || !blocker || !OWNER_RESUME_BLOCKERS.includes(blocker.code)) {
-    throw new Problem(409, 'RESUME_NOT_ALLOWED', '只有停下來等你看過的問題（風控提示、平台錯誤、頁面改版、文字被拒、確認對話框）可以按「恢復」');
+    throw new Problem(409, 'RESUME_NOT_ALLOWED', '只有停下來等你看過的問題（風控提示、平台錯誤、頁面改版、文字被拒、確認對話框、封面沒設好）可以按「恢復」');
   }
+  // E54: only a post stopped because its cover could not be set may continue without the cover — and only by the owner.
+  const withoutCover = body.without_cover === true;
+  if (withoutCover && blocker.code !== 'cover_failed') throw new Problem(409, 'RESUME_NOT_ALLOWED', '「不用封面繼續」只適用於封面沒設好的貼文');
   if (now(ctx) >= time(job.not_after)) throw new Problem(409, 'RESUME_NOT_ALLOWED', '已超過遲到上限，請改到別的時間');
   const token = Number(job.resume_token ?? 0) + 1;
-  addEvent(ctx, job, 'owner_resumed', { blocker_code: blocker.code, resume_token: token }, { actor: 'human' });
-  const next = setJob(ctx, job, { blocker: null, resume_token: token });
+  addEvent(ctx, job, 'owner_resumed', { blocker_code: blocker.code, resume_token: token, ...(withoutCover && { without_cover: true }) }, { actor: 'human' });
+  const next = setJob(ctx, job, { blocker: null, resume_token: token, ...(withoutCover && { skip_cover: true }) });
   bumpSyncGeneration(ctx, [String(job.device_id)], 'job_resumed');
   return { job_id: next.id, status: next.status, resume_token: token };
 }

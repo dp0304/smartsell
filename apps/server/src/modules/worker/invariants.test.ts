@@ -15,7 +15,7 @@ function prng(seed: number) {
   return () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32; };
 }
 
-interface Local { id: string; fence: number; state: 'held' | 'prepared' | 'running' | 'clicked' | 'released' | 'done'; revoked: boolean; hold: boolean; mode: 'auto' | 'assist';
+interface Local { id: string; fence: number; state: 'held' | 'prepared' | 'running' | 'clicked' | 'released' | 'done'; revoked: boolean; hold: boolean; mode: 'auto' | 'assist' | 'draft';
   notBefore: number; notAfter: number; staleness: number; lastSync: number; denied: boolean }
 interface Entry { job_id: string; fencing_token: number; seq: number; event_id: string; event: JobReportEvent; data: Data; fact: boolean; worker_time: string }
 

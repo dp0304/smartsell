@@ -6,7 +6,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, rea
 import { join } from 'node:path';
 import {
   isFactReport, type Blocker, type ClaimedJob, type GoDenyReason, type HeartbeatV2Response, type JobReport, type JobReportData,
-  type JobReportEvent,
+  type JobReportEvent, type JobMode,
 } from './contracts.ts';
 
 export type LocalState = 'claimed' | 'downloading' | 'media_ready' | 'preflighting' | 'preparing' | 'ready' | 'blocked' | 'waiting_go'
@@ -18,8 +18,10 @@ export const isLocalFinal = (state: LocalState) => LOCAL_FINAL_STATES.includes(s
 export const isPreRun = (state: LocalState) => PRE_RUN_STATES.includes(state);
 
 export interface LocalSync {
-  hold: boolean; hold_reason: GoDenyReason | null; mode: 'auto' | 'assist'; resume_token: number;
+  hold: boolean; hold_reason: GoDenyReason | null; mode: JobMode; resume_token: number;
   machine_paused: boolean; pause_all: boolean; channel_paused: boolean; synced_at: string;
+  /** E54: the owner resumed without the custom cover. */
+  skip_cover?: boolean;
 }
 
 export interface LocalJob {
@@ -39,7 +41,7 @@ export interface LocalJob {
   /** resume_token seen when an owner-resume blocker was raised; a larger token clears it (§8.5). */
   blocker_resume_token?: number;
   go_source?: 'hub' | 'offline';
-  run_mode?: 'auto' | 'assist';
+  run_mode?: JobMode;
   submitted_by?: 'auto' | 'owner';
   /** Publish hint for read-back; known_ids (WA-1) are the TikTok content list's video ids seen before the click. */
   hint?: { url?: string; external_post_id?: string; known_ids?: string[] };

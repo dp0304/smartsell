@@ -57,7 +57,7 @@ export function syncTaskFromJob(ctx: Context, input: Row) {
     }
     return;
   }
-  const posted = status === 'succeeded' || status === 'outcome_unknown' || status === 'unreported';
+  const posted = status === 'succeeded' || status === 'outcome_unknown' || status === 'unreported' || status === 'draft_saved';
   if (!current && !posted && !job.attempt_id) return;
   if (!current && posted) {
     // A late fact from an older job wins: the post page and the task follow the job that may have posted (§5.4.3).
@@ -111,6 +111,16 @@ export function syncTaskFromJob(ctx: Context, input: Row) {
         const blocker = fullBlocker(ctx, job, { code: 'result_conflict', phase: 'after_submit', message: '', at: ctx.now });
         setJob(ctx, job, { status: 'outcome_unknown', blocker });
       }
+      return;
+    }
+    case 'draft_saved': {
+      // E54: saved as a platform draft. Nothing was posted (no side effect); the task waits as blocked/saved_as_draft until
+      // the owner pastes the URL (hub_posts_confirm_result), which publishes it through the same attempt.
+      const attempt = ensureAttempt(ctx, fresh(), job);
+      if (['in_progress', 'claimed'].includes(String(attempt.status))) endAttempt(ctx, attempt, 'abandoned', { side_effect_possible: false, error_class: 'saved_as_draft' });
+      const next = fresh();
+      if (next.active_attempt_id) ctx.update(TASK, task.id, { active_attempt_id: null });
+      if (next.status !== 'blocked' || next.sub_status !== 'saved_as_draft') transition(ctx, fresh(), 'blocked', 'saved_as_draft', { ...fence(fresh()), sub_status: 'saved_as_draft' });
       return;
     }
     case 'outcome_unknown': case 'unreported': {

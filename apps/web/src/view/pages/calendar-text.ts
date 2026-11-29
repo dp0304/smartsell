@@ -96,7 +96,9 @@ const kindStatusOverride: Record<string, Record<string, [Tone, string, string]>>
     unknown: ['critical', '結果不明', 'Result unknown'], cancelling: ['neutral', '取消中', 'Cancelling'], confirming: ['info', '確認結果中', 'Confirming'],
     publishing: ['info', '發布中', 'Publishing'], ready: ['info', '已準備好', 'Ready'], blocked: ['warning', '被擋下', 'Blocked'],
     // E37: the owner rejected it (the same word as the post page).
-    rejected: ['neutral', '已駁回', 'Rejected'] },
+    rejected: ['neutral', '已駁回', 'Rejected'],
+    // E54: draft mode — the draft waits on the platform for the owner to post it.
+    saved_as_draft: ['warning', '已存成草稿，等你發出', 'Saved as a draft — you post it'] },
   post: { live: ['good', '已上線', 'Live'], deleted: ['neutral', '已刪除', 'Deleted'], removed_by_platform: ['serious', '被平台移除', 'Removed by platform'] },
 };
 export function eventStatus(kind: string, status: string | null | undefined, lang: Lang): { tone: Tone; label: string } | null {

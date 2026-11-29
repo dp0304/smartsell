@@ -3,6 +3,7 @@
 // navigates, reloads or touches a captcha or challenge page.
 import type { BlockerCode } from '../runtime/contracts.ts';
 import { blockerMessage } from './messages.ts';
+import { capturePlatformMessage, cleanPlatformText, clipPlatformText } from './platform-message.ts';
 import { findStep, patternOf } from './selectors.ts';
 import type { DriverBlocker, DriverContext } from './types.ts';
 
@@ -40,13 +41,22 @@ export async function detectTikTok(ctx: DriverContext): Promise<Detection | null
   return null;
 }
 
-/** Screenshot first, then build the blocker with its zh-Hant message. */
-export async function toBlocker(ctx: DriverContext, code: BlockerCode, phase: DriverBlocker['phase'], extra: { url?: string; step?: string; platform_message?: string; ax_hash?: string } = {}): Promise<DriverBlocker> {
+/**
+ * Screenshot first, then build the blocker with its zh-Hant message. E54: the platform's own visible message is captured
+ * here (overlays and the failed field's validation only, never the page body), unless the caller already has the platform's
+ * answer (`platform_message`, e.g. a refused request's error text) or asks for no capture.
+ */
+export async function toBlocker(ctx: DriverContext, code: BlockerCode, phase: DriverBlocker['phase'],
+  extra: { url?: string; step?: string; platform_message?: string; ax_hash?: string; field?: string; capture?: boolean } = {}): Promise<DriverBlocker> {
   let evidence: string[] = [];
   try { evidence = [await ctx.evidence(`blocker_${code}`)]; } catch { /* A failed screenshot never hides the blocker. */ }
+  const given = extra.platform_message !== undefined ? cleanPlatformText(extra.platform_message) : '';
+  const platformMessage = given ? clipPlatformText(given)
+    : extra.capture === false || !ctx.provider ? undefined : await capturePlatformMessage(ctx, ctx.provider, { field: extra.field, exclude: ctx.ownText });
   return {
-    code, phase, message: blockerMessage(code, { ...ctx.messages, step: extra.step, platform_message: extra.platform_message }, phase),
+    code, phase, message: blockerMessage(code, { ...ctx.messages, step: extra.step, platform_message: platformMessage }, phase),
     ...(extra.step && { step: extra.step }), ...(extra.url && { url: extra.url }), ...(extra.ax_hash && { ax_hash: extra.ax_hash }),
+    ...(platformMessage && { platform_message: platformMessage }),
     evidence_sha256: evidence,
   };
 }

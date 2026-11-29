@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Problem, type Context, type Data, type Row } from '../../../contracts/src/module.js';
 import {
-  AUTOMATION_NOTICE_VERSION, DRIVER_PROVIDERS, RISK_ACK_PROVIDERS, riskAckCurrent, xWeightedLength,
+  AUTOMATION_NOTICE_VERSION, DRAFT_PROVIDERS, DRIVER_PROVIDERS, RISK_ACK_PROVIDERS, riskAckCurrent, xWeightedLength,
   type ChannelSettingsRecord, type EffectiveMode, type HubProvider, type Presence, type PublishWindow,
 } from '../../../contracts/src/phase1.js';
 import { inWindows, localMinute, resolveLocal } from './time.js';
@@ -170,6 +170,8 @@ export function channelEffectiveMode(provider: unknown, settings: Pick<ChannelSe
   if (settings.execution_mode === 'api') return 'owner';
   if (!(DRIVER_PROVIDERS as readonly unknown[]).includes(provider)) return 'owner';
   if (settings.execution_mode === 'browser_assist') return 'assist';
+  // E54: draft mode never clicks Post, so it needs no risk acknowledgement; on a platform without drafts it falls back to assist.
+  if (settings.execution_mode === 'browser_draft') return (DRAFT_PROVIDERS as readonly unknown[]).includes(provider) ? 'draft' : 'assist';
   if ((RISK_ACK_PROVIDERS as readonly unknown[]).includes(provider) && !riskAckCurrent(settings.risk_ack ?? null)) return 'assist';
   return 'auto';
 }
@@ -336,7 +338,8 @@ function channelChecks(ctx: Context, add: AddCheck, input: {
       add('login_state', 'risk', `${machine} 上的帳號需要重新登入或驗證`, { status: session.status, session_id: session.id }, page);
     }
   }
-  add('automation_mode', 'info', mode === 'assist' ? `到點會停在發布前，請到 ${machine || '綁定的機器'} 按發布` : '到點由 Worker 代按發布', { effective_mode: mode });
+  add('automation_mode', 'info', mode === 'assist' ? `到點會停在發布前，請到 ${machine || '綁定的機器'} 按發布`
+    : mode === 'draft' ? `到點會在 ${machine || '綁定的機器'} 存成平台草稿，由你自己發出` : '到點由 Worker 代按發布', { effective_mode: mode });
   if (provider === 'tiktok') {
     const options = object(object(object(revision?.settings).platform_options).tiktok);
     const missing = TIKTOK_REQUIRED_OPTIONS.filter(key => options[key] == null || options[key] === '');

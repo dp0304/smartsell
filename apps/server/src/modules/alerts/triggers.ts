@@ -204,12 +204,14 @@ export function alertJobStatus(ctx: Context, payload: JobStatusChanged): Row | u
     case 'outcome_unknown': case 'unreported': {
       if (dryRun) return undefined;
       const unreported = payload.to === 'unreported';
+      // E54: an unconfirmed or failed draft save has its own sentence (nothing was posted; the owner checks the drafts list).
+      const own = code === 'result_conflict' || code === 'platform_error' || code === 'draft_unconfirmed' || code === 'draft_failed';
       const text = unreported ? fill(STATUS_COPY.unreported, { machine: c.machine, channel: c.channel, local_time: c.scheduled })
-        : code === 'result_conflict' || code === 'platform_error' ? blockerText(code, values, job)
+        : own ? blockerText(code, values, job)
           : fill(STATUS_COPY.unknown, { machine: c.machine, channel: c.channel });
       return createOwnerAlert(ctx, {
         kind: 'unknown', severity: 'urgent', dedupe_key: `${payload.job_id}:${payload.to}`,
-        code: unreported ? 'unreported' : code === 'result_conflict' || code === 'platform_error' ? 'unknown_blocker' : 'unknown',
+        code: unreported ? 'unreported' : own ? 'unknown_blocker' : 'unknown',
         params: { ...blockerParams(code, values, job), local_time: c.scheduled || null },
         title: unreported ? `${c.machine ?? '機器'} 未回報 ${c.scheduled || '預定時間'} 的 ${c.channel ?? '帳號'} 貼文。`
           : `${lead(post)}的貼文結果不明，請確認有沒有發出。`,
@@ -224,6 +226,16 @@ export function alertJobStatus(ctx: Context, payload: JobStatusChanged): Row | u
         code: 'published', params: { machine: c.machine ?? null, channel: c.channel ?? null, at },
         title: `${c.channel ?? '帳號'} 已由 ${c.machine ?? '機器'} 在 ${at} 發出。`,
         body: `${c.channel ?? '帳號'} 已由 ${c.machine ?? '機器'} 在 ${at} 發出，網址已回到 SmartSell。`, ...c.refs,
+      });
+    }
+    case 'draft_saved': {
+      // E54: the post waits as a platform draft; the owner posts it there (never SmartSell).
+      if (dryRun) return undefined;
+      return createOwnerAlert(ctx, {
+        kind: 'draft_saved', severity: 'normal', dedupe_key: c.postId ?? payload.job_id,
+        code: 'draft_saved', params: { machine: c.machine ?? null, channel: c.channel ?? null },
+        title: `${c.channel ?? '帳號'} 已存成草稿，等你自己發出。`,
+        body: fill(STATUS_COPY.draft_saved, { machine: c.machine, channel: c.channel }), ...c.refs,
       });
     }
     case 'cancelled': {

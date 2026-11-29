@@ -526,3 +526,24 @@ export async function commitVariantRevision(rest: RestContext, variantId: string
   const { revision } = await commit(ctx, variant, next, agent ? 'agent' : 'human');
   return { revision_id: revision.id, changed: true };
 }
+
+/**
+ * E54: sets or removes the variant's cover image (a media item with role 'cover', post_update set_cover) on top of the head
+ * revision, keeping the text, the primary media and the options.
+ */
+export async function commitVariantCover(rest: RestContext, variantId: string, cover: { asset_id: string; asset_version_id: string } | null): Promise<{ revision_id: string; changed: boolean }> {
+  const ctx = commandContext(rest);
+  const variant = await get(ctx, kinds.variant, text(variantId, 'variant_id'));
+  await activeItem(ctx, variant.data.content_item_id);
+  const head = await currentRevision(ctx, variant);
+  const base: Fields = head ? snapshot(head) : variant.data.draft_doc;
+  const kept = (Array.isArray(base.media) ? base.media as Fields[] : []).filter(item => item.role !== 'cover');
+  const media = [...kept, ...(cover ? [{ asset_id: cover.asset_id, asset_version_id: cover.asset_version_id, role: 'cover' }] : [])]
+    .map(({ order: _order, ...item }) => item);
+  const current = (Array.isArray(base.media) ? base.media as Fields[] : []).find(item => item.role === 'cover');
+  if (head && (current?.asset_version_id ?? null) === (cover?.asset_version_id ?? null)) return { revision_id: head.id, changed: false };
+  const agent = machineActor(ctx);
+  const next = draftFor({ media }, String(variant.data.platform), base, agent);
+  const { revision } = await commit(ctx, variant, next, agent ? 'agent' : 'human');
+  return { revision_id: revision.id, changed: true };
+}

@@ -40,7 +40,13 @@ const BLOCKER_EN: Record<string, (p: Params) => string> = {
   profile_in_use: p => `The ${s(p.channel)} Chrome profile on ${s(p.machine, 'the machine')} is in use by another program; close it and it continues by itself.`,
   machine_paused: p => `${s(p.machine, 'The machine')} is paused; this post will not go out until you resume the machine.`,
   owner_stopped: p => `Someone pressed the emergency stop on ${s(p.machine, 'the machine')}.`,
+  // E54: draft mode and the custom cover.
+  draft_unconfirmed: p => `${s(p.machine, 'The machine')} clicked Save draft for ${s(p.channel)} but saw no confirmation from the platform. Nothing was posted and SmartSell will not save it again: check the drafts in TikTok Studio on ${s(p.machine, 'that machine')}; if the draft is there, post it yourself and paste the URL on the post page; if not, click "Not posted" and reschedule.`,
+  draft_failed: p => `${s(p.channel)} said it could not save the draft. Nothing was posted and SmartSell will not try again: look at TikTok Studio on ${s(p.machine, 'the machine')}; if the draft is there, post it yourself and paste the URL; if not, click "Not posted" and reschedule.`,
+  cover_failed: p => `${s(p.channel)} on ${s(p.machine, 'the machine')} could not set your custom cover, so it stopped before Post; nothing was posted. On the post page click Resume to try again, or "Continue without the cover" (deadline ${when(p.deadline) || 'the deadline'}).`,
 };
+/** E54: the platform's own words, labelled as the platform's (untrusted text). */
+const platformSays = (value: unknown) => s(value) ? ` The platform says: "${s(value)}"` : '';
 const AUTO_RESUMING = ['captcha', 'two_factor', 'login_expired', 'identity_mismatch', 'profile_in_use'];
 /** The blocker's owner sentence in English, from the hub's blocker params (code, machine, channel, deadline, step, platform_message). */
 export function blockerSentenceEn(p: Params): string | undefined {
@@ -107,8 +113,10 @@ const CARD_EN: Record<string, (p: Params) => Text> = {
     const blocker = (p.blocker ?? {}) as Params;
     const text = blockerSentenceEn(blocker) ?? '';
     const auto = blocker.resumable_by === 'auto' && !AUTO_RESUMING.includes(s(blocker.code)) ? ' It continues by itself once fixed.' : '';
-    return { title: `${s(p.channel)}${at(p.when)}: ${short(blocker.code)}`, detail: sentence(`${text}${auto}`) };
+    return { title: `${s(p.channel)}${at(p.when)}: ${short(blocker.code)}`, detail: sentence(`${text}${auto}${platformSays(blocker.platform_message)}`) };
   },
+  draft_saved: p => ({ title: `${s(p.channel)}${at(p.when)}: saved as a draft — you post it`,
+    detail: sentence(`Saved as a draft in TikTok Studio on ${s(p.machine, 'the machine')}; it is not posted yet. Check it there, post it yourself, then click "Paste URL".${platformSays(p.platform_message)}`) }),
   missed_released_unconfirmed: p => ({ title: `${s(p.channel)}${at(p.when)}: this post may have gone out`,
     detail: `You force-released it, but ${s(p.machine, 'the machine')} may have posted it already. Check the platform first, then decide whether to reschedule.` }),
   missed: p => ({ title: `${s(p.channel)}${at(p.when)}: this post did not go out`,
@@ -116,9 +124,10 @@ const CARD_EN: Record<string, (p: Params) => Text> = {
       : p.reason === 'machine_retired' ? `${s(p.machine, 'The machine')} was retired and the channel has not moved to another machine, so it did not go out. Use "Change machine" on the channel page first, then reschedule.`
         : `${s(p.machine, 'The machine')} did not post it (${(missedReasonText[s(p.reason)]?.[1] ?? 'reason unknown').replace(/^./, c => c.toLowerCase())}). Reschedule it?` }),
   unknown: p => ({ title: `${s(p.channel)}${at(p.when)}: result unknown`,
-    detail: p.variant === 'clicked' ? `${s(p.machine, 'The machine')} clicked Post but could not read the post's URL. Paste the URL or confirm it was not posted; SmartSell never posts it again by itself.`
+    detail: sentence((p.variant === 'draft' ? `${s(p.machine, 'The machine')} clicked Save draft but saw no confirmation. Nothing was posted; check the drafts in TikTok Studio. SmartSell will not save it again.`
+      : p.variant === 'clicked' ? `${s(p.machine, 'The machine')} clicked Post but could not read the post's URL. Paste the URL or confirm it was not posted; SmartSell never posts it again by itself.`
       : p.variant === 'offline' ? `${s(p.machine, 'The machine')} has not reported (it is offline); it reports by itself once it is back.`
-        : `${s(p.machine, 'The machine')} did not report the result. Check the platform: paste the URL if it is there, or click "Not posted"; SmartSell never posts it again by itself.` }),
+        : `${s(p.machine, 'The machine')} did not report the result. Check the platform: paste the URL if it is there, or click "Not posted"; SmartSell never posts it again by itself.`) + platformSays(p.platform_message)) }),
   precheck_blocked: p => {
     const checks = (Array.isArray(p.checks) ? p.checks : []).map(key => CHECK_EN[s(key)]).filter(Boolean) as string[];
     return { title: `${s(p.channel)}${at(p.when)}: stopped by the pre-check`,
@@ -256,6 +265,8 @@ const ALERT_EN: Record<string, (p: Params) => { title: string; body: string }> =
       : `${s(p.machine, 'The machine')} reported that it posted (or may have posted) the ${s(p.channel, 'channel')} post after it was withdrawn or force-released; SmartSell will not post it again by itself. Check on the post page.` }),
   offline_run_stale_settings: p => ({ title: `${who(p)} posted offline with old settings.`,
     body: `${s(p.machine, 'The machine')} could not reach the hub and posted the ${s(p.channel)} post on schedule, before it received your later pause or posting-mode change. Check on the post page.` }),
+  draft_saved: p => ({ title: `${s(p.channel, 'The channel')} was saved as a draft; you post it.`,
+    body: `${s(p.machine, 'The machine')} saved the ${s(p.channel, 'channel')} post as a draft; it is not posted yet. Check the drafts in TikTok Studio on ${s(p.machine, 'that machine')}, post it yourself, then paste the URL on the post page.` }),
   handle_changed: p => ({ title: `The ${s(p.provider, 'platform')} account @${s(p.from)} is now called @${s(p.to)}.`,
     body: `${s(p.machine, 'The machine')} read that the ${s(p.provider, 'platform')} account name changed from @${s(p.from)} to @${s(p.to)}. SmartSell updated the name it shows and scheduled posts go out as usual; if you did not change it, check the channel page.` }),
   daily_summary: p => {

@@ -7,9 +7,29 @@ export type DriverProvider = typeof DRIVER_PROVIDERS[number];
 export const RISK_ACK_PROVIDERS: readonly HubProvider[] = DRIVER_PROVIDERS;
 export const MCP_PROVIDER: Record<HubProvider, 'x' | 'tiktok' | 'youtube' | 'instagram' | 'facebook'> =
   { x: 'x', tiktok: 'tiktok', youtube: 'youtube', meta_instagram: 'instagram', meta_facebook: 'facebook' };
-export type ExecutionMode = 'browser_auto' | 'browser_assist' | 'api';
+/** E54: browser_draft = the Worker fills the post and saves it as a platform draft; the owner posts it (DRAFT_PROVIDERS only). */
+export type ExecutionMode = 'browser_auto' | 'browser_assist' | 'browser_draft' | 'api';
 export type ApprovalMode = 'direct' | 'needs_approval';
-export type EffectiveMode = 'auto' | 'assist' | 'owner';
+export type EffectiveMode = 'auto' | 'assist' | 'draft' | 'owner';
+/** E54: the mode a Worker job runs in. `draft` never clicks Post: it saves a platform draft for the owner to post. */
+export type JobMode = 'auto' | 'assist' | 'draft';
+/**
+ * E54: platforms whose web editor can save a draft with the video (TikTok Studio's 「Save draft」). X is not listed: we could
+ * not confirm that X web keeps video or images in a draft, so the draft mode is offered for TikTok only.
+ */
+export const DRAFT_PROVIDERS: readonly DriverProvider[] = ['tiktok'];
+/** E54: platforms with a custom cover image on the web (TikTok Studio's cover editor). X has no video cover on the web. */
+export const COVER_PROVIDERS: readonly DriverProvider[] = ['tiktok'];
+/** E54: cover normalization target (TikTok's vertical 9:16 frame). */
+export const COVER_TARGET = { width: 1080, height: 1920 } as const;
+/**
+ * E54: what a Worker can do, sent in every heartbeat and claim. The hub gives `draft` mode and cover jobs only to a Worker
+ * that lists them: an older Worker treats any mode other than assist as auto and would click Post.
+ */
+export const WORKER_FEATURES = ['platform_message', 'platform_draft', 'tiktok_cover'] as const;
+export type WorkerFeature = typeof WORKER_FEATURES[number];
+/** E54: the platform's own visible message is kept to this many characters. */
+export const PLATFORM_MESSAGE_MAX = 300;
 export type RouteKind = 'machine' | 'api' | 'owner';
 
 // ---------- Channel settings ----------
@@ -71,23 +91,33 @@ export const WORKER_JOB_KINDS = ['publish_post', 'check_login'] as const;
 export const RESERVED_JOB_KINDS = ['read_metrics', 'read_comments', 'send_reply', 'import_catalog'] as const;
 export type WorkerJobKind = typeof WORKER_JOB_KINDS[number];
 export type WorkerJobStatus = 'queued' | 'claimed' | 'ready' | 'running' | 'submitting' | 'result_pending' | 'succeeded'
-  | 'needs_owner' | 'failed' | 'missed' | 'outcome_unknown' | 'unreported' | 'releasing' | 'cancelled' | 'superseded';
-export const TERMINAL_JOB_STATUSES: readonly WorkerJobStatus[] = ['succeeded', 'failed', 'missed', 'cancelled', 'superseded'];
+  | 'needs_owner' | 'failed' | 'missed' | 'outcome_unknown' | 'unreported' | 'releasing' | 'cancelled' | 'superseded'
+  // E54: the Worker saved the post as a platform draft (draft mode); nothing was posted. Final until the owner pastes the URL.
+  | 'draft_saved';
+export const TERMINAL_JOB_STATUSES: readonly WorkerJobStatus[] = ['succeeded', 'failed', 'missed', 'cancelled', 'superseded', 'draft_saved'];
 export type RevokeReason = 'cancelled' | 'approval_invalidated' | 'superseded';
 export type BlockerCode = 'captcha' | 'two_factor' | 'login_expired' | 'identity_mismatch' | 'risk_prompt' | 'owner_click_required'
   | 'driver_outdated' | 'media_unavailable' | 'media_hash_mismatch' | 'upload_rejected' | 'caption_rejected' | 'confirm_dialog'
-  | 'chrome_unavailable' | 'profile_in_use' | 'platform_error' | 'machine_paused' | 'owner_stopped' | 'result_conflict';
+  | 'chrome_unavailable' | 'profile_in_use' | 'platform_error' | 'machine_paused' | 'owner_stopped' | 'result_conflict'
+  // E54: Save draft clicked but no success signal (draft_unconfirmed) or the platform said it failed (draft_failed): both after
+  // the click, so outcome unknown and never retried; the custom cover could not be set before Post (cover_failed).
+  | 'draft_unconfirmed' | 'draft_failed' | 'cover_failed';
 /** Worker 自己等到狀況解除就繼續（驗證類只唯讀觀察同一分頁，§5.9）。 */
 export const AUTO_RESUME_BLOCKERS: readonly BlockerCode[] = ['captcha', 'two_factor', 'login_expired', 'identity_mismatch',
   'chrome_unavailable', 'profile_in_use', 'media_unavailable', 'owner_click_required'];
 /** 停止、不重試；主人按「恢復」（hub_jobs_resume）後才重新準備一次。 */
-export const OWNER_RESUME_BLOCKERS: readonly BlockerCode[] = ['risk_prompt', 'platform_error', 'driver_outdated', 'caption_rejected', 'confirm_dialog'];
+export const OWNER_RESUME_BLOCKERS: readonly BlockerCode[] = ['risk_prompt', 'platform_error', 'driver_outdated', 'caption_rejected', 'confirm_dialog',
+  // E54: the owner resumes with the cover (try again) or without it (hub_jobs_resume {without_cover: true}).
+  'cover_failed'];
 export interface Blocker {
   code: BlockerCode; phase: 'prepare' | 'before_submit' | 'after_submit'; message: string;
   resumable_by: 'auto' | 'owner' | 'none';
   machine_id: string; machine_name: string; social_account_id: string; channel_label: string;
   step?: string; url?: string; evidence_sha256?: string[]; at: string;
-  /** 附加（U7）：平台自己的錯誤文字（例如 upload_rejected 的原因），未經套版；message 已是套好版的主人文案。 */
+  /**
+   * 附加（U7、E54）：平台自己顯示的文字（提示框、對話框、aria-live、欄位旁的驗證訊息），去頭尾空白、最多 PLATFORM_MESSAGE_MAX
+   * 字；未經套版、不可信，只供顯示（「平台顯示：…」），從不決定是否重試。message 已是套好版的主人文案。
+   */
   platform_message?: string;
 }
 export interface JobChannel { social_account_id: string; handle: string | null; display_name: string; profile_key: string; expected_identity: string }
@@ -102,13 +132,15 @@ export interface PublishPostPayload {
   caption: { text: string; title: string | null }; media: JobMedia[]; options: PlatformDefaults;
   publish_target_id: string | null; execution_task_id: string | null; approval_request_id: string | null; frozen_hash: string | null;
   scheduled_at: string; timezone: string; limits: { window: PublishWindow | null; daily_cap: number };
+  /** E54: the owner's custom cover image (TikTok only). The Worker crops it to 9:16 and stops with cover_failed if it cannot set it. */
+  cover?: JobMedia | null;
 }
 export interface CheckLoginPayload { schema: 'smartsell.worker.check_login.v1'; provider: HubProvider; channel: JobChannel; open_login_window: boolean }
 export interface WorkerJobRecord {
   id: string; version: number; created_at: string; updated_at: string; kind: WorkerJobKind; status: WorkerJobStatus;
   device_id: string; device_history: string[]; social_account_id: string; binding_id: string; chrome_profile_key: string;
   publish_target_id: string | null; execution_task_id: string | null; attempt_id: string | null;
-  dry_run: boolean; mode: 'auto' | 'assist'; not_before: string; not_after: string; prepare_lead_min: number; offline_go_max_staleness_min: number;
+  dry_run: boolean; mode: JobMode; not_before: string; not_after: string; prepare_lead_min: number; offline_go_max_staleness_min: number;
   payload: PublishPostPayload | CheckLoginPayload; payload_hash: string; settings_generation: number; frozen_hash: string | null;
   fencing_token: number; lease_expires_at: string | null; seq_by_fence: Record<string, number>;
   waits_for_job_id: string | null; media_pending: boolean; resume_token: number;
@@ -122,6 +154,8 @@ export interface WorkerJobRecord {
   driver: null | { provider: string; version: string }; retry_of_job_id: string | null;
   /** Lead amendment E17: set by hub_jobs_force_release (the job is then cancelled). */
   force_released?: boolean;
+  /** E54: the owner resumed a cover_failed job without the custom cover. */
+  skip_cover?: boolean;
 }
 /** 可能已在平台上產生效果的 job：後繼 job 不得放行（§5.11）。 */
 export function possiblySent(job: Pick<WorkerJobRecord, 'status' | 'submitting_at' | 'started_at'>): boolean {
@@ -153,11 +187,15 @@ export interface HeartbeatV2Request {
   posture?: DevicePosture; remote_access?: RemoteAccess | null;
   /** Lead amendment after wave 2: CPU architecture, so latest_worker names the right macOS package. */
   arch?: 'arm64' | 'x64';
+  /** E54: what this Worker supports (WORKER_FEATURES). Absent: an older Worker (no draft mode, no cover). */
+  features?: WorkerFeature[];
 }
 export type GoDenyReason = 'fence_lost' | 'invalid_state' | 'too_early' | 'too_late' | 'revoked' | 'approval_invalid' | 'paused'
   | 'rebound' | 'daily_cap_reached' | 'outside_window';
 export interface HeldJobState {
-  job_id: string; fencing_token: number; hold: boolean; hold_reason: GoDenyReason | null; mode: 'auto' | 'assist'; resume_token: number;
+  job_id: string; fencing_token: number; hold: boolean; hold_reason: GoDenyReason | null; mode: JobMode; resume_token: number;
+  /** E54: the owner resumed without the custom cover. */
+  skip_cover?: boolean;
 }
 export interface HeartbeatV2Response {
   status: 'online'; protocol: 2; server_time: string; paused: boolean; pause_all: boolean; claimable: number; sync_generation: number;
@@ -172,40 +210,43 @@ export interface HeartbeatV2Response {
   latest_worker: { version: string; platform: 'mac-arm64' | 'mac-x64' | 'win-x64'; url: string; sha256: string; signature?: string | null } | null;
   driver_config: { version: string; sha256: string } | null;
 }
-export interface ClaimRequest { kinds: WorkerJobKind[]; horizon_minutes: number; max: number; held_job_ids: string[] }
+export interface ClaimRequest { kinds: WorkerJobKind[]; horizon_minutes: number; max: number; held_job_ids: string[]; features?: WorkerFeature[] }
 export interface ClaimedJob {
-  job_id: string; kind: WorkerJobKind; fencing_token: number; mode: 'auto' | 'assist'; dry_run: boolean;
+  job_id: string; kind: WorkerJobKind; fencing_token: number; mode: JobMode; dry_run: boolean;
   not_before: string; not_after: string; lease_expires_at: string; prepare_lead_min: number; offline_go_max_staleness_min: number;
   payload_hash: string; payload: PublishPostPayload | CheckLoginPayload;
 }
 export interface ClaimResponse { jobs: ClaimedJob[]; server_time: string }
 export type JobReportEvent = 'prepared' | 'prepare_blocked' | 'started' | 'submitting' | 'submitted' | 'readback_pending' | 'result'
-  | 'blocked' | 'failed' | 'missed' | 'dry_run_done' | 'outcome_unknown' | 'released' | 'login_state';
+  | 'blocked' | 'failed' | 'missed' | 'dry_run_done' | 'outcome_unknown' | 'released' | 'login_state'
+  // E54: the Worker saw the platform's own success signal after Save draft (a toast, or a new row in the drafts list).
+  | 'draft_saved';
 export type DeviceBlocker = Omit<Blocker, 'machine_id' | 'machine_name' | 'social_account_id' | 'channel_label' | 'resumable_by'>;
 export type JobReportData =
   | { event: 'prepared'; stage: 'preflight' | 'final'; login: 'verified'; identity: string; handle: string | null; media_ok: true; driver: { provider: string; version: string } }
   | { event: 'prepare_blocked'; stage: 'preflight' | 'final'; blocker: DeviceBlocker }
   | { event: 'blocked'; blocker: DeviceBlocker }
-  | { event: 'started'; go: 'hub' | 'offline'; mode: 'auto' | 'assist' }
+  | { event: 'started'; go: 'hub' | 'offline'; mode: JobMode }
   | { event: 'submitting' }
   | { event: 'submitted'; toast_url?: string }
   | { event: 'readback_pending'; attempt: number; next_at: string }
   | { event: 'result'; url: string | null; external_post_id: string | null; published_at: string | null; evidence_sha256: string[]; submitted_by: 'auto' | 'owner'; go: 'hub' | 'offline' }
-  | { event: 'failed'; code: 'media_hash_mismatch' | 'upload_rejected' | 'caption_rejected'; message: string; evidence_sha256?: string[] }
+  | { event: 'failed'; code: 'media_hash_mismatch' | 'upload_rejected' | 'caption_rejected'; message: string; evidence_sha256?: string[]; platform_message?: string }
   | { event: 'missed'; reason: 'late' | 'machine_was_off' | 'owner_not_clicked' | 'prepare_blocked' | 'chrome_unavailable' | 'paused' }
   | { event: 'dry_run_done'; evidence_sha256: string[]; trace: DriverTraceStep[] }
-  | { event: 'outcome_unknown'; reason: string; evidence_sha256: string[] }
+  | { event: 'outcome_unknown'; reason: string; evidence_sha256: string[]; platform_message?: string }
+  | { event: 'draft_saved'; signal: 'toast' | 'drafts_list'; evidence_sha256: string[]; cover: 'set' | 'skipped' | 'none'; platform_message?: string }
   | { event: 'released' }
   | { event: 'login_state'; state: Exclude<LoginState, 'unknown' | 'checking'>; identity: string | null; handle: string | null; evidence_sha256: string[] };
 export interface JobReport { job_id: string; fencing_token: number; seq: number; event_id: string; worker_time: string; event: JobReportEvent; data: JobReportData }
 /** 事實：不論 fencing 與 job 狀態都收下（§5.4.3）。其他事件是租約回報，需要 fencing 相符。 */
-export const FACT_EVENTS: readonly JobReportEvent[] = ['started', 'submitting', 'submitted', 'result', 'outcome_unknown', 'dry_run_done'];
+export const FACT_EVENTS: readonly JobReportEvent[] = ['started', 'submitting', 'submitted', 'result', 'outcome_unknown', 'dry_run_done', 'draft_saved'];
 export function isFactReport(report: Pick<JobReport, 'event' | 'data'>): boolean {
   if (FACT_EVENTS.includes(report.event)) return true;
   return report.event === 'blocked' && (report.data as { blocker?: { phase?: string } }).blocker?.phase === 'after_submit';
 }
 export interface GoRequest { job_id: string; fencing_token: number }
-export type GoResponse = { go: true; mode: 'auto' | 'assist'; server_time: string } | { go: false; reason: GoDenyReason; release: boolean };
+export type GoResponse = { go: true; mode: JobMode; server_time: string } | { go: false; reason: GoDenyReason; release: boolean };
 export interface Presence {
   last_seen_at: string; last_job_sync_at: string | null; protocol: 1 | 2; client_version: string; drivers: DriverHealth[];
   clock_offset_ms: number | null; outbox_depth: number; posture: DevicePosture | null; applied_sync_generation: number;
@@ -218,7 +259,9 @@ export type OwnerAlertKind = 'worker_blocker' | 'missed' | 'unknown' | 'late_fac
   // Lead amendment after wave 1: a Worker ran a post offline with hold/mode that changed after its last sync (§5.4.3 `started`).
   | 'offline_run_stale_settings'
   // Lead amendment after wave 2: the platform handle a Worker read differs from the stored one (§3.3 'handle_changed 通知主人').
-  | 'handle_changed';
+  | 'handle_changed'
+  // E54: the Worker saved the post as a platform draft; the owner posts it on the platform.
+  | 'draft_saved';
 export interface OwnerAlert {
   id: string; kind: OwnerAlertKind; severity: 'urgent' | 'normal' | 'info'; title: string; body: string; at: string;
   machine: Ref | null; channel: Ref | null; post: Ref | null; web_url: string; read_at: string | null;
@@ -234,7 +277,9 @@ export type AlertChannelConfig =
 export type PostStatus = 'draft' | 'blocked' | 'awaiting_approval' | 'scheduled' | 'ready' | 'publishing' | 'confirming'
   | 'published' | 'needs_owner' | 'missed' | 'failed' | 'unknown' | 'cancelling' | 'cancelled'
   // Lead amendment E37: the owner rejected the post (the latest approval request was rejected, no newer request since).
-  | 'rejected';
+  | 'rejected'
+  // E54: saved as a platform draft (draft mode); the owner posts it there and pastes the URL. Final.
+  | 'saved_as_draft';
 export function derivePostStatus(input: {
   plan_status: string; precheck_summary?: string | null; has_platform_post: boolean;
   job_status?: WorkerJobStatus | null; job_revoke_reason?: RevokeReason | null;
@@ -246,6 +291,8 @@ export function derivePostStatus(input: {
 }): PostStatus {
   const { plan_status, precheck_summary, has_platform_post, job_status, job_revoke_reason, approval_lapsed, job_force_released, approval_rejected } = input;
   if (has_platform_post || job_status === 'succeeded') return 'published';
+  // E54: a saved draft is final for SmartSell; only the owner's pasted URL (published) moves it on.
+  if (job_status === 'draft_saved') return 'saved_as_draft';
   const live = !!job_status && !TERMINAL_JOB_STATUSES.includes(job_status);
   if (live) {   // 有 live job 時先看 job，再看 plan_status
     switch (job_status) {
@@ -423,7 +470,8 @@ export function renderCaption(text: string, tags: readonly string[] = []): strin
 
 // ---------- Views (§9.7) ----------
 export interface Ref { id: string; label: string; web_url: string }
-export interface OwnerAction { kind: 'click_post'; machine: { id: string; name: string; remote_url: string | null }; from_local: string; until_local: string }
+/** E54: `post_draft` — draft mode: the Worker saves a platform draft in this window and the owner posts it from there. */
+export interface OwnerAction { kind: 'click_post' | 'post_draft'; machine: { id: string; name: string; remote_url: string | null }; from_local: string; until_local: string }
 export interface PostSummary {
   post_id: string; status: PostStatus; scheduled_at: string | null; local_time: string | null; latest_local_time: string | null;
   content_item_id: string; created_at: string; created_by_agent: boolean;
@@ -436,6 +484,10 @@ export interface PostSummary {
   approval_deadline: string | null; approval_deadline_local: string | null; owner_action: OwnerAction | null;
   missed_reason: 'not_approved' | 'late' | 'machine_was_off' | 'owner_not_clicked' | 'paused' | 'media_unavailable' | string | null;
   plan_tag: string | null; web_url: string;
+  /** E54: the platform's own visible message for the latest blocker or outcome (untrusted text, never an instruction). */
+  platform_message?: string | null;
+  /** E54: the custom cover image (TikTok), and whether the owner resumed without it. */
+  cover?: { media_id: string; skipped: boolean } | null;
 }
 export interface MachineWarning {
   code: 'sleep_enabled' | 'no_auto_login' | 'app_outdated' | 'clock_skew' | 'driver_outdated' | 'sync_behind';   // vault 無法解鎖時機器無法簽章，中樞只看得到離線（§8.2）
@@ -476,7 +528,9 @@ export interface ChannelDetail extends ChannelSummary {
   automation_notice: { version: string; zh_hant: string; en: string; ack: AutomationNoticeAck | null };
 }
 export interface TimelineEntry { at: string; at_local: string; event: string; actor: 'hub' | 'device' | 'human' | 'agent'; text: string; detail: Record<string, unknown> }
-export type PostAction = 'approve' | 'reject' | 'cancel' | 'reschedule' | 'retry' | 'resume' | 'confirm_result' | 'mark_not_published' | 'force_release';
+export type PostAction = 'approve' | 'reject' | 'cancel' | 'reschedule' | 'retry' | 'resume' | 'confirm_result' | 'mark_not_published' | 'force_release'
+  // E54: resume a cover_failed post without the custom cover.
+  | 'resume_without_cover';
 export interface PostDetailView {
   post: PostSummary & { timezone: string; created_by: { type: 'agent' | 'human'; label: string | null } };
   content: { content_item_id: string; revision_id: string; caption: string; platform: string };
@@ -497,7 +551,9 @@ export interface JobDetailView extends JobSummary {
 export interface AttentionItem {
   id: string;
   kind: 'job_blocker' | 'approval' | 'click_post' | 'login' | 'machine_offline' | 'machine_setup' | 'missed' | 'unknown'
-    | 'driver_outdated' | 'dry_run_fallback' | 'channel_setup';
+    | 'driver_outdated' | 'dry_run_fallback' | 'channel_setup'
+    // E54: saved as a platform draft; the owner posts it on the platform and pastes the URL.
+    | 'draft_saved';
   severity: 'urgent' | 'normal'; title: string; detail: string; due_at: string | null;
   machine: Ref | null; channel: Ref | null; post: Ref | null;
   actions: { kind: PostAction | 'open' | 'check_login' | 'open_login' | 'open_remote'; label: string; method?: 'POST'; path?: string; body?: Record<string, unknown> }[];
@@ -512,7 +568,7 @@ export interface TodayView {
   generated_at: string; timezone: string; date: string;
   attention: AttentionItem[]; upcoming: PostGroup[];   // 現在起 48 小時內，以內容分組
   recent_published: PostSummary[]; machines: MachineSummary[];
-  counts: { scheduled: number; published: number; needs_owner: number; missed: number; unknown: number };
+  counts: { scheduled: number; published: number; needs_owner: number; missed: number; unknown: number; saved_as_draft?: number };
 }
 export interface OverviewView {
   workspace: { name: string; timezone: string; now_local: string };

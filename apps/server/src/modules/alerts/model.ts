@@ -8,7 +8,7 @@ export const TEST_KIND = 'alert_push_test';
 
 export const OWNER_ALERT_KINDS: readonly OwnerAlertKind[] = ['worker_blocker', 'missed', 'unknown', 'late_fact_after_release',
   'approval_due', 'click_post_soon', 'login_check_failed', 'upload_done', 'upload_failed', 'machine_offline_with_jobs',
-  'machine_setup', 'published', 'daily_summary', 'offline_run_stale_settings', 'handle_changed'];
+  'machine_setup', 'published', 'daily_summary', 'offline_run_stale_settings', 'handle_changed', 'draft_saved'];
 /** The only kinds the owner may switch off in phase 1 (§5.9: no quiet hours). */
 export const OPTIONAL_ALERT_KINDS = ['published', 'daily_summary'] as const;
 export type OptionalAlertKind = typeof OPTIONAL_ALERT_KINDS[number];
@@ -26,7 +26,7 @@ export interface AlertHooks {
   webUrl?(ctx: Context, kind: WebUrlKind, id?: string): string;
   /** 32-byte key that seals push tokens at rest. */
   secretKey?: Uint8Array;
-  effectiveMode?(ctx: Context, socialAccountId: string): 'auto' | 'assist' | 'owner' | undefined;
+  effectiveMode?(ctx: Context, socialAccountId: string): 'auto' | 'assist' | 'draft' | 'owner' | undefined;
   machineWarnings?(ctx: Context, device: Row): MachineWarning[];
   /** Outbound HTTP for push delivery; tests pass a fetch bound to a local fake server. */
   fetch?: typeof fetch;

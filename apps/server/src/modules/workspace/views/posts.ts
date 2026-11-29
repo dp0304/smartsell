@@ -110,8 +110,9 @@ export function postSummaryOf(ctx: Context, target: Row, zone = targetZone(ctx, 
   const live = job && isLive(job) ? job : undefined;
   const blocker = blockerOf(live ?? (job?.status === 'needs_owner' ? job : undefined));
   const platform = platformPostFor(ctx, target.id);
-  const owner_action: OwnerAction | null = route.kind === 'machine' && mode === 'assist' && device && scheduledAt && !FINAL_FOR_OWNER_ACTION.includes(status) ? {
-    kind: 'click_post', machine: { id: device.id, name: machineName(device), remote_url: remoteUrl(device) },
+  // E54: draft mode — the owner posts the saved draft on that machine's platform page (also once it is saved).
+  const owner_action: OwnerAction | null = route.kind === 'machine' && (mode === 'assist' || mode === 'draft') && device && scheduledAt && !FINAL_FOR_OWNER_ACTION.includes(status) ? {
+    kind: mode === 'draft' ? 'post_draft' : 'click_post', machine: { id: device.id, name: machineName(device), remote_url: remoteUrl(device) },
     from_local: localText(live?.not_before ?? scheduledAt, zone)!, until_local: localText(live?.not_after ?? latest, zone)!,
   } : null;
   const item = locate(ctx, 'content_item', target.content_item_id);
@@ -130,8 +131,26 @@ export function postSummaryOf(ctx: Context, target: Row, zone = targetZone(ctx, 
     approval_deadline_local: approval === 'awaiting_owner' ? localText(deadline, zone) : null,
     owner_action, missed_reason: missedReason(ctx, target, job, status),
     plan_tag: str(target.plan_tag) ?? null, web_url: webUrl(ctx, 'post', target.id),
+    platform_message: platformMessageOf(job, status), cover: coverOf(ctx, target, job),
     ...(pause && { pause }),
   };
+}
+
+/** E54: statuses where the platform's own text explains what the owner has to look at. */
+const PLATFORM_MESSAGE_STATUSES: readonly PostStatus[] = ['needs_owner', 'unknown', 'failed', 'saved_as_draft', 'missed'];
+/** E54: the platform's visible message of the post's latest job (blocker, unknown outcome or saved draft), or null. */
+export function platformMessageOf(job: Row | undefined, status: PostStatus): string | null {
+  if (!job || !PLATFORM_MESSAGE_STATUSES.includes(status)) return null;
+  return str(object(job.blocker).platform_message) ?? str(job.platform_message) ?? null;
+}
+/** E54: the post's custom cover (role 'cover' in its revision), and whether the owner resumed without it. */
+export function coverOf(ctx: Context, target: Row, job?: Row): { media_id: string; skipped: boolean } | null {
+  const revision = locate(ctx, 'content_revision', target.variant_revision_id);
+  const media = Array.isArray(revision?.media) ? revision!.media as Data[] : [];
+  const cover = media.find(item => item?.role === 'cover');
+  const version = cover ? locate(ctx, 'asset_version', cover.asset_version_id) : undefined;
+  const mediaId = str(cover?.asset_id) ?? str(version?.asset_id);
+  return mediaId ? { media_id: mediaId, skipped: job?.skip_cover === true } : null;
 }
 
 /** C7 postSummary(ctx, targetId). */
@@ -199,9 +218,13 @@ export function postActions(ctx: Context, target: Row, summary: PostSummary, job
       if (!sent || (job?.status === 'running' && !job.submitting_at)) actions.push('cancel');
       break;
     case 'needs_owner':
-      if (blocker && OWNER_RESUME_BLOCKERS.includes(blocker.code) && time(job?.not_after) > time(ctx.now)) actions.push('resume');
+      if (blocker && OWNER_RESUME_BLOCKERS.includes(blocker.code) && time(job?.not_after) > time(ctx.now)) {
+        actions.push('resume');
+        // E54: the cover could not be set; the owner may go on without it (never the Worker on its own).
+        if (blocker.code === 'cover_failed') actions.push('resume_without_cover');
+      }
       if (blocker?.phase === 'prepare' && !job?.started_at) actions.push('retry');
-      if (!job?.submitting_at && (!job?.started_at || blocker?.code === 'owner_click_required')) actions.push('cancel');
+      if (!job?.submitting_at && (!job?.started_at || blocker?.code === 'owner_click_required' || blocker?.code === 'cover_failed')) actions.push('cancel');
       break;
     case 'missed': case 'failed':
       actions.push('reschedule');
@@ -213,6 +236,10 @@ export function postActions(ctx: Context, target: Row, summary: PostSummary, job
       break;
     case 'cancelling':
       if (canForceRelease(job) && machineOff) actions.push('force_release');
+      break;
+    // E54: the owner posted the draft on the platform and pastes its URL.
+    case 'saved_as_draft':
+      actions.push('confirm_result');
       break;
     default: break;
   }

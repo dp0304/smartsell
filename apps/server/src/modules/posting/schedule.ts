@@ -9,6 +9,7 @@ import {
   loginCheckedAt, mcpProvider, platformPostFor, problemCode, validZone, webUrl, workspaceZone,
 } from './model.js';
 import { agentPost, type AgentPost, type PostWarning } from './posts.js';
+import { assertCoverChannels, coverItem, resolveCover } from './cover.js';
 import { invalidArguments, parseOperationBody, type ToolArgs } from './schemas.js';
 
 /** hub_posts_schedule (phase1-design §7.2.6). One Operation transaction: any Problem rolls the whole call back. */
@@ -179,6 +180,9 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
   const accounts = resolveChannels(ctx, args.channel_ids);
   const media = resolveMedia(ctx, args.media_ids);
   const format = mediaFormat(accounts, media);
+  // E54: an optional TikTok cover; refused for X (no custom video cover on the web).
+  if (args.cover_media_id) assertCoverChannels(accounts);
+  const cover = args.cover_media_id ? coverItem(resolveCover(ctx, args.cover_media_id)) : undefined;
   const zone = args.timezone ?? workspaceZone(ctx);
   const when = resolveWhen(ctx, args.when, zone, args.dst_choice);
 
@@ -211,7 +215,7 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
     const created = await createItem(commandContext(ctx), {
       brand_id: brand, title,
       variants: group.map(account => ({ platform: platformKey(account.provider), format, social_account_id: account.id,
-        body: captions.get(account.id)!.body, media: mediaInput })),
+        body: captions.get(account.id)!.body, media: cover ? [...mediaInput, cover] : mediaInput })),
     }, { agent: fromAgent(ctx), initialize: true });
     contentIds.push(created.item.id);
     group.forEach((account, index) => variants.set(account.id, created.variants[index]!.id));

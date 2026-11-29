@@ -15,7 +15,7 @@ import {
 
 export interface FakeJob {
   claimed: ClaimedJob; deviceId: string; status: WorkerJobStatus; history: string[];
-  hold: boolean; hold_reason: GoDenyReason | null; mode: 'auto' | 'assist'; resume_token: number;
+  hold: boolean; hold_reason: GoDenyReason | null; mode: 'auto' | 'assist' | 'draft'; resume_token: number;
   revoke: RevokeReason | null; approval_invalid: boolean; media_pending: boolean;
   seq_by_fence: Record<number, number>; event_ids: Set<string>; reports: JobReport[]; go_source: 'hub' | 'offline' | null;
   result: Record<string, unknown> | null; fence_override: boolean;

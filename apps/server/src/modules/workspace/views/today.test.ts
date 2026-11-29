@@ -216,7 +216,8 @@ test('U1: every Today card names its sentence (code) and carries the values in i
   const captcha = today.attention.find(item => item.id === `post:${post.id}`)!;
   assert.equal(captcha.code, 'job_blocker');
   assert.deepEqual(captcha.params!.blocker, { code: 'captcha', machine: 'Mac-B', channel: 'X @lurelab', deadline: captcha.params!.blocker && (captcha.params!.blocker as Record<string, unknown>).deadline,
-    step: null, platform_message: 'captcha', resumable_by: 'auto' });
+    // E54: a Worker's own sentence (message) is not the platform's text; only a reported platform_message is.
+    step: null, platform_message: null, resumable_by: 'auto' });
   assert.match(String((captcha.params!.blocker as Record<string, unknown>).deadline), /^\d\d:\d\d$/);
   const setup = today.attention.find(item => item.kind === 'machine_setup')!;
   assert.deepEqual(setup.params, { machine: 'Win-C', os: 'win32', warnings: [{ code: 'sleep_enabled', name: 'Win-C', minutes: 30 }, { code: 'no_auto_login', name: 'Win-C', filevault: false }] });

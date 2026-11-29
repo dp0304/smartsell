@@ -14,7 +14,9 @@ export function authorizeMediaRead(ctx: Context, device: Row, input: { fileId: s
   if (!job || job.device_id !== device.id) throw new Problem(403, 'MEDIA_FORBIDDEN', 'This machine is not assigned to the job');
   if (Number(job.fencing_token) !== input.fence) throw new Problem(409, 'JOB_FENCE_LOST', 'The lease for this job has moved on');
   if (isTerminal(job)) throw new Problem(403, 'MEDIA_FORBIDDEN', 'The job has ended');
-  const media = job.kind === 'publish_post' ? (job.payload as PublishPostPayload).media ?? [] : [];
+  const payload = job.kind === 'publish_post' ? job.payload as PublishPostPayload : undefined;
+  // E54: the custom cover is part of the job like its media.
+  const media = payload ? [...payload.media ?? [], ...(payload.cover ? [payload.cover] : [])] : [];
   const item = media.find(entry => entry.file_id === input.fileId);
   if (!item) throw new Problem(403, 'MEDIA_FORBIDDEN', 'The job does not use this file');
   const file = locate(ctx, 'file_object', input.fileId);

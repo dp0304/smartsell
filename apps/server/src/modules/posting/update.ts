@@ -1,6 +1,7 @@
 import { Problem, renderCaption, type Context, type Data, type Row } from '@smartsell/contracts';
 import { locate } from '../../../../../packages/domain/src/publishing/index.js';
-import { commitVariantRevision } from '../content/index.js';
+import { commitVariantCover, commitVariantRevision } from '../content/index.js';
+import { assertCoverChannels, resolveCover } from './cover.js';
 import { cancel, resubmitIfWaiting, submit, updateTarget } from '../planning/index.js';
 import { TARGET, latestJob, postStatus, problemCode, webUrl, workspaceZone } from './model.js';
 import { agentPost, type AgentPost } from './posts.js';
@@ -19,6 +20,11 @@ function guard(ctx: Context, target: Row) {
   const url = webUrl(ctx, 'post', target.id);
   if (status === 'published' || status === 'cancelled' || FINAL_PLAN.includes(String(target.plan_status))) {
     throw new Problem(409, 'POST_FINAL', 'Final. Use post_schedule to post again.', { status, web_url: url });
+  }
+  // E54: the draft already exists on the platform; the owner posts it there. Changing it here would not change that draft.
+  if (status === 'saved_as_draft') {
+    throw new Problem(409, 'POST_FINAL', 'Saved as a platform draft: the owner posts it on the platform and pastes the URL at web_url. Use post_schedule for a new post.',
+      { status, web_url: url, owner_message: '這則已存成平台草稿，請主人在平台上發出後到貼文頁貼上網址。' });
   }
   if (status === 'unknown') {
     throw new Problem(409, 'POST_RESULT_UNKNOWN', 'The result is unknown. Ask the owner to confirm published or not published at web_url.',
@@ -66,6 +72,16 @@ export async function updatePost(ctx: Context, postId: string, body: unknown): P
     const updated = locked(ctx, target, () => updateTarget(ctx, target, when.fields, true));
     if (!updated.approval_retained) resubmit(ctx, target.id);
     return { post: agentPost(ctx, ctx.get(TARGET, target.id)), approval_retained: updated.approval_retained, changes: ['scheduled_at'] };
+  }
+  if (args.action === 'set_cover') {
+    // E54: set or remove (null) the TikTok cover; like a caption edit it is a new revision, so approval follows the channel.
+    assertCoverChannels([ctx.get('social_account', String(target.social_account_id))]);
+    const cover = args.cover_media_id ? resolveCover(ctx, args.cover_media_id) : null;
+    const committed = await commitVariantCover(ctx, String(target.content_variant_id), cover);
+    if (!committed.changed) return { post: agentPost(ctx, target), approval_retained: true, changes: [] };
+    const updated = locked(ctx, target, () => updateTarget(ctx, ctx.get(TARGET, target.id), { variant_revision_id: committed.revision_id }));
+    if (!updated.approval_retained) resubmit(ctx, target.id);
+    return { post: agentPost(ctx, ctx.get(TARGET, target.id)), approval_retained: updated.approval_retained, changes: [cover ? 'cover' : 'cover_removed'] };
   }
   const caption = args.caption!;
   const rendered = renderCaption(caption.text, caption.tags ?? []);

@@ -24,6 +24,10 @@ const templates: Partial<Record<BlockerCode, string>> = {
   profile_in_use: '{machine} 的 {channel} Chrome 目前被其他程式占用，請關閉後會自動繼續。',
   machine_paused: '{machine} 已暫停，這則不會發出，直到你恢復機器。',
   owner_stopped: '{machine} 按了緊急停止。',
+  // E54 (draft mode and cover). Saving a draft never posts; after the click the outcome is the owner's to check, never retried.
+  draft_unconfirmed: '{machine} 在 {channel} 按了「存草稿」，但沒有看到平台確認已存好。這則沒有發出，系統不會再存一次：請到 {machine} 的 TikTok Studio 草稿匣確認；草稿在，就自己發出後到貼文頁貼上網址；沒有，就按「確認沒發出」後改期。',
+  draft_failed: '{channel} 顯示存草稿失敗，這則沒有發出，系統不會再試：請到 {machine} 的 TikTok Studio 看一下；草稿在，就自己發出後貼上網址；沒有，就按「確認沒發出」後改期。',
+  cover_failed: '{machine} 的 {channel} 沒能設定你指定的封面，已停在「發布」前，這則還沒有發出。請在貼文頁按「恢復」再試一次，或按「不用封面繼續」（截止 {deadline}）。',
 };
 
 /**
@@ -53,6 +57,8 @@ export const stepNames: Record<string, string> = {
   'tt.ready': '開啟上傳頁', 'tt.identity': '確認帳號', 'tt.file_input': '選擇影片', 'tt.uploaded': '等待上傳完成', 'tt.caption': '輸入說明文字',
   'tt.visibility': '設定誰可以觀看', 'tt.allow_comment': '設定留言', 'tt.allow_reuse': '設定內容再利用', 'tt.disclosure': '揭露貼文內容',
   'tt.ai_label': 'AI 生成標示', 'tt.post_button': '發布按鈕', 'tt.discard': '捨棄草稿',
+  'tt.save_draft': '存草稿按鈕', 'tt.cover_edit': '編輯封面', 'tt.cover_editor': '封面編輯器', 'tt.cover_upload_tab': '上傳封面',
+  'tt.cover_file_input': '選擇封面圖片', 'tt.cover_confirm': '確認封面', 'tt.cover_preview': '封面預覽',
 };
 
 export function blockerMessage(code: BlockerCode, context: MessageContext, phase?: 'prepare' | 'before_submit' | 'after_submit'): string {

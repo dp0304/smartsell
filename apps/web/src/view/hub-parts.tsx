@@ -227,6 +227,8 @@ export function PostActions({ detail, compact = false }: { detail: PostDetailVie
         case 'reschedule': await write('POST', `/hub/posts/${id}/update`, { action: 'reschedule', when: when.replace('T', ' ').slice(0, 16), timezone: zone }); setDone(sent); break;
         case 'retry': await write('POST', `/hub/posts/${id}/retry`, {}); setDone(sent); break;
         case 'resume': await write('POST', `/hub/jobs/${encodeURIComponent(job!.task_id)}/resume`, {}); setDone(sent); break;
+        // E54: only for a cover that could not be set; the hub refuses it for any other blocker.
+        case 'resume_without_cover': await write('POST', `/hub/jobs/${encodeURIComponent(job!.task_id)}/resume`, { without_cover: true }); setDone(sent); break;
         case 'confirm_result': await write('POST', `/hub/posts/${id}/confirm-result`, { url: url.trim() }); setDone(sent); break;
         case 'mark_not_published': await write('POST', `/hub/posts/${id}/mark-not-published`, { confirm: true }); setDone(sent); break;
         case 'force_release': await write('POST', `/hub/jobs/${encodeURIComponent(job!.task_id)}/force-release`, { confirm_text: typed.trim() }); setDone(sent); break;
@@ -252,6 +254,7 @@ export function PostActions({ detail, compact = false }: { detail: PostDetailVie
       {panel === 'reschedule' && <><p>{fill(l(hub.action.rescheduleHint), { zone })}</p>
         <label className="hub-field">{l(hub.action.newTime)}<input type="datetime-local" required value={when} onChange={event => setWhen(event.target.value)} /></label></>}
       {panel === 'resume' && <p>{l(hub.action.resumeHint)}</p>}
+      {panel === 'resume_without_cover' && <p>{l(hub.action.resumeWithoutCoverHint)}</p>}
       {panel === 'confirm_result' && <><p>{l(hub.action.confirmHint)}</p>
         <label className="hub-field">{l(hub.action.url)}<input type="url" required inputMode="url" placeholder={post.channel.provider === 'x' ? 'https://x.com/…/status/…' : 'https://www.tiktok.com/@…/video/…'}
           value={url} onChange={event => setUrl(event.target.value)} /></label></>}

@@ -20,6 +20,10 @@ export const BLOCKER_COPY: Record<BlockerCode, string> = {
   profile_in_use: '{machine} 的 {channel} Chrome 目前被其他程式占用，請關閉後會自動繼續。',
   machine_paused: '{machine} 已暫停，這則不會發出，直到你恢復機器。',
   owner_stopped: '{machine} 按了緊急停止。',
+  // E54 (draft mode and cover). A draft is never posted; after the Save draft click nothing is retried.
+  draft_unconfirmed: '{machine} 在 {channel} 按了「存草稿」，但沒有看到平台確認已存好。這則沒有發出，系統不會再存一次：請到 {machine} 的 TikTok Studio 草稿匣確認；草稿在，就自己發出後到貼文頁貼上網址；沒有，就按「確認沒發出」後改期。',
+  draft_failed: '{channel} 顯示存草稿失敗，這則沒有發出，系統不會再試：請到 {machine} 的 TikTok Studio 看一下；草稿在，就自己發出後貼上網址；沒有，就按「確認沒發出」後改期。',
+  cover_failed: '{machine} 的 {channel} 沒能設定你指定的封面，已停在「發布」前，這則還沒有發出。請在貼文頁按「恢復」再試一次，或按「不用封面繼續」（截止 {deadline}）。',
 };
 
 /** Status and event copy from Appendix C.2. */
@@ -35,6 +39,8 @@ export const STATUS_COPY = {
   offline_run_stale_settings: '{machine} 在中樞連不上時照排程發出了 {channel} 的貼文，但它還沒收到你之後改的暫停或發布方式。請到貼文頁確認。',
   // E10 (§3.3): a handle change never changes the identity check, so nothing stops; the owner is only told.
   handle_changed: '{machine} 讀到 {provider} 帳號的名稱從 @{from} 改成了 @{to}。SmartSell 已更新顯示的名稱，排好的貼文照常發出；如果不是你改的，請到帳號頁確認。',
+  // E54: draft mode. The owner posts the draft on the platform and pastes the URL on the post page.
+  draft_saved: '{machine} 已在 {channel} 存成草稿，這則還沒有發出。請到 {machine} 的 TikTok Studio 草稿匣檢查後自己發出，再到貼文頁貼上網址。',
 } as const;
 
 /** One short clause per blocker, used in the one-sentence title that push notifications carry. */
@@ -46,6 +52,7 @@ export const BLOCKER_SHORT: Record<BlockerCode, string> = {
   caption_rejected: '文字框沒有接受文案，請自己按發布', confirm_dialog: '跳出需要確認的對話框', platform_error: '平台回報錯誤，可能已經發出',
   result_conflict: '回報的貼文對不上排程', chrome_unavailable: '無法啟動 Google Chrome', profile_in_use: 'Chrome 被其他程式占用',
   machine_paused: '機器已暫停', owner_stopped: '按了緊急停止',
+  draft_unconfirmed: '按了存草稿，但沒看到平台確認', draft_failed: '平台顯示存草稿失敗', cover_failed: '沒能設定封面，停在發布前',
 };
 
 export const MISSED_REASON: Record<string, string> = {
@@ -69,7 +76,7 @@ export const KIND_LABEL: Record<OwnerAlertKind, string> = {
   worker_blocker: '需要你處理', missed: '沒有發出', unknown: '結果不明', late_fact_after_release: '舊版本已發出',
   approval_due: '等你核准', click_post_soon: '要你按發布', login_check_failed: '登入檢查失敗', upload_done: '上傳完成',
   upload_failed: '上傳失敗', machine_offline_with_jobs: '機器離線', machine_setup: '機器設定', published: '已發出',
-  daily_summary: '每日摘要', offline_run_stale_settings: '以舊設定發出', handle_changed: '帳號名稱改了',
+  daily_summary: '每日摘要', offline_run_stale_settings: '以舊設定發出', handle_changed: '帳號名稱改了', draft_saved: '已存成草稿',
 };
 
 const FALLBACK: Record<string, string> = {

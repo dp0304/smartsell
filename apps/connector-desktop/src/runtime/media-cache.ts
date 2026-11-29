@@ -67,7 +67,8 @@ export class MediaCache {
     const payload = job.payload;
     if (!('media' in payload)) return {};
     const paths: Record<string, string> = {};
-    for (const media of payload.media) {
+    // E54: the custom cover image is downloaded like the media (the hub authorizes payload.cover for this job).
+    for (const media of [...payload.media, ...(payload.cover ? [payload.cover] : [])]) {
       const key = media.file_id ?? media.bundled ?? media.sha256;
       paths[key] = await this.ensure(job, media, signal);
     }

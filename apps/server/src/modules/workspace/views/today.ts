@@ -49,6 +49,8 @@ const postRef = (post: PostSummary): Ref => ref(post.post_id, `${post.channel.la
 const channelRef = (post: PostSummary): Ref => ref(post.channel.id, post.channel.label, post.channel.web_url);
 const machineRef = (post: PostSummary): Ref | null => post.machine ? ref(post.machine.id, post.machine.name, post.machine.web_url) : null;
 const hm = (local: string | null) => local?.slice(11) ?? '';
+/** E54: the platform's own words, quoted and labelled as the platform's (untrusted text, for the Agent's zh-Hant detail). */
+const platformSays = (post: PostSummary) => post.platform_message ? ` 平台顯示：「${post.platform_message}」` : '';
 /** The values the blocker sentence (Appendix C.2) was made of, for the web to write it in another language (U1). */
 function blockerParams(ctx: Context, job: Row | undefined, post: PostSummary, zone: string): Record<string, unknown> {
   const blocker = object(job?.blocker);
@@ -121,11 +123,14 @@ function postCard(ctx: Context, target: Row, post: HubPostSummary, zone: string)
       }
       // WV-9: 恢復 only before the job's deadline, as on the post page (the hub answers RESUME_NOT_ALLOWED after it).
       const resumable = OWNER_RESUME_BLOCKERS.includes(code as never) && time(job?.not_after) > now;
+      // E54: a cover that could not be set: resume with it (try again) or without it — the owner's choice.
+      const withoutCover = resumable && job && code === 'cover_failed'
+        ? [{ kind: 'resume_without_cover' as const, label: '不用封面繼續', method: 'POST' as const, path: `/hub/jobs/${job.id}/resume`, body: { without_cover: true } }] : [];
       return { id, kind: code === 'driver_outdated' ? 'driver_outdated' : 'job_blocker', severity: 'urgent',
         ...text('job_blocker', { channel: post.channel.label, when, blocker: blockerParams(ctx, job, post, zone) }),
         title: `${post.channel.label}${when ? ` ${when}` : ''}：${blockerShort(code) || '需要你處理'}`,
-        detail: `${blocker?.message ?? ''}${blocker?.resumable_by === 'auto' && !blocker.message.includes('自動繼續') ? ' 處理好後會自動繼續。' : ''}`.trim(), due_at: job?.not_after ?? null, ...base,
-        actions: [...(resumable && job ? [{ kind: 'resume' as const, label: '恢復', method: 'POST' as const, path: `/hub/jobs/${job.id}/resume`, body: {} }] : []), open] };
+        detail: `${blocker?.message ?? ''}${blocker?.resumable_by === 'auto' && !blocker.message.includes('自動繼續') ? ' 處理好後會自動繼續。' : ''}${platformSays(post)}`.trim(), due_at: job?.not_after ?? null, ...base,
+        actions: [...(resumable && job ? [{ kind: 'resume' as const, label: '恢復', method: 'POST' as const, path: `/hub/jobs/${job.id}/resume`, body: {} }] : []), ...withoutCover, open] };
     }
     case 'missed': {
       if (post.scheduled_at && time(post.scheduled_at) < now - 7 * 24 * HOUR) return undefined;
@@ -146,13 +151,26 @@ function postCard(ctx: Context, target: Row, post: HubPostSummary, zone: string)
     case 'unknown': {
       const machine = post.machine?.name ?? '機器';
       // WV-5: 「上線後會自動補報」 only while the machine is offline; an online machine that did not report will not report by itself.
-      const variant = job?.status !== 'unreported' ? 'clicked' : post.machine && !post.machine.online ? 'offline' : 'unreported';
-      const detail = variant === 'clicked' ? `${machine} 已按「發布」，但讀不到貼文網址。請貼上網址或確認沒有發出；系統不會自動重發。`
-        : variant === 'offline' ? `${machine} 未回報（目前離線），上線後會自動補報。`
-          : `${machine} 沒有回報這則的結果。請到平台確認：有就貼上網址，沒有就按「確認沒發出」；系統不會自動重發。`;
-      return { id, kind: 'unknown', severity: 'urgent', ...text('unknown', { channel: post.channel.label, when, machine, variant }),
+      // E54: Save draft clicked without a confirmation (or a failure toast): nothing was posted, the owner checks the drafts.
+      const draft = ['draft_unconfirmed', 'draft_failed'].includes(String(object(job?.blocker).code));
+      const variant = draft ? 'draft' : job?.status !== 'unreported' ? 'clicked' : post.machine && !post.machine.online ? 'offline' : 'unreported';
+      const detail = (variant === 'draft' ? str(object(job?.blocker).message) ?? `${machine} 按了「存草稿」，但沒有看到平台確認。請到草稿匣確認；系統不會再存一次。`
+        : variant === 'clicked' ? `${machine} 已按「發布」，但讀不到貼文網址。請貼上網址或確認沒有發出；系統不會自動重發。`
+          : variant === 'offline' ? `${machine} 未回報（目前離線），上線後會自動補報。`
+            : `${machine} 沒有回報這則的結果。請到平台確認：有就貼上網址，沒有就按「確認沒發出」；系統不會自動重發。`) + platformSays(post);
+      return { id, kind: 'unknown', severity: 'urgent', ...text('unknown', { channel: post.channel.label, when, machine, variant, platform_message: post.platform_message ?? null }),
         title: `${post.channel.label} ${when} 的結果不明`, detail,
         due_at: null, ...base, actions: [{ kind: 'confirm_result', label: '貼上網址' }, { kind: 'mark_not_published', label: '確認沒發出' }, open] };
+    }
+    case 'saved_as_draft': {
+      // E54: the draft waits on the platform; the owner posts it there and pastes the URL here. Shown for 7 days.
+      if (post.scheduled_at && time(post.scheduled_at) < now - 7 * 24 * HOUR) return undefined;
+      const machine = post.machine?.name ?? '那台機器';
+      return { id, kind: 'draft_saved', severity: 'normal',
+        ...text('draft_saved', { channel: post.channel.label, when, machine: post.machine?.name ?? null, platform_message: post.platform_message ?? null }),
+        title: `${post.channel.label} ${when} 已存成草稿，等你自己發出`,
+        detail: `已在 ${machine} 的 TikTok Studio 存成草稿，這則還沒有發出。請到那裡檢查後自己發出，再按「貼上網址」。${platformSays(post)}`.trim(),
+        due_at: null, ...base, actions: [{ kind: 'confirm_result', label: '貼上網址' }, open] };
     }
     case 'blocked': {
       const items = ctx.list('precheck_item').filter(item => item.run_id === target.last_precheck_run_id && item.severity === 'blocker' && item.result !== 'pass');
@@ -359,10 +377,12 @@ export function attentionItems(ctx: Context, posts?: PostEntry[], zone = workspa
 /** Today's counts. A post a pause holds (E35) is not counted as scheduled; a rejected one (E37) is not counted at all. */
 function counts(ctx: Context, posts: HubPostSummary[], zone: string): TodayView['counts'] {
   const today = localDay(ctx.now, zone);
-  const out = { scheduled: 0, published: 0, needs_owner: 0, missed: 0, unknown: 0 };
+  const out: TodayView['counts'] = { scheduled: 0, published: 0, needs_owner: 0, missed: 0, unknown: 0 };
   for (const post of posts) {
     if (post.status === 'needs_owner') out.needs_owner++;
     if (post.status === 'unknown') out.unknown++;
+    // E54: drafts waiting for the owner to post them (only listed when there are any).
+    if (post.status === 'saved_as_draft') out.saved_as_draft = (out.saved_as_draft ?? 0) + 1;
     if (!post.scheduled_at || localDay(post.scheduled_at, zone) !== today) continue;
     if (post.status === 'published') out.published++;
     else if (['scheduled', 'ready', 'awaiting_approval', 'publishing', 'confirming'].includes(post.status) && !post.pause) out.scheduled++;

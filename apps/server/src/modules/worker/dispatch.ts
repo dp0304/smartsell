@@ -1,7 +1,7 @@
 import {
-  DRIVER_PROVIDERS, HUB_PROVIDERS, Problem, renderCaption,
+  COVER_PROVIDERS, DRIVER_PROVIDERS, HUB_PROVIDERS, Problem, renderCaption,
   type CheckLoginPayload, type Context, type Data, type DriverProvider, type HubProvider, type JobChannel, type JobMedia,
-  type PlatformDefaults, type PublishPostPayload, type Row,
+  type JobMode, type PlatformDefaults, type PublishPostPayload, type Row,
 } from '@smartsell/contracts';
 import { channelEffectiveMode, channelSettingsFor, digest, entries, object } from '../../../../../packages/domain/src/publishing/index.js';
 import { ensureChannelSettings } from '../account/channel-settings.js';
@@ -71,6 +71,9 @@ export function buildPublishPayload(ctx: Context, target: Row, task: Row, accoun
   const provider = account.provider as DriverProvider;
   const tags = Array.isArray(rendered.tags) ? rendered.tags.filter((tag): tag is string => typeof tag === 'string') : [];
   const items = entries(frozen.media).filter(item => !item.role || ['primary', 'slide'].includes(String(item.role))).map(item => jobMedia(ctx, item));
+  // E54: the owner's custom cover (role 'cover' in the frozen revision), only where the web editor has one.
+  const coverItem = (COVER_PROVIDERS as readonly string[]).includes(provider) ? entries(frozen.media).find(item => item.role === 'cover') : undefined;
+  const cover = coverItem ? jobMedia(ctx, coverItem) : undefined;
   const platformOptions = object(object(frozen.options).platform_options);
   const options = (Object.keys(object(platformOptions[provider])).length ? { [provider]: platformOptions[provider] } : {}) as PlatformDefaults;
   const payload: PublishPostPayload = {
@@ -80,8 +83,9 @@ export function buildPublishPayload(ctx: Context, target: Row, task: Row, accoun
     publish_target_id: target.id, execution_task_id: task.id, approval_request_id: str(target.approval_request_id) ?? null, frozen_hash: str(task.frozen_hash) ?? null,
     scheduled_at: String(target.scheduled_at ?? ctx.now), timezone: settings.timezone,
     limits: { window: (settings.window ?? null) as PublishPostPayload['limits']['window'], daily_cap: settings.daily_cap },
+    ...(cover && { cover: cover.media }),
   };
-  return { payload, refs: items.map(item => item.ref) };
+  return { payload, refs: items.map(item => item.ref), ...(cover && { coverRef: cover.ref }) };
 }
 
 /**
@@ -96,7 +100,7 @@ function notBefore(ctx: Context, scheduledAt: unknown) {
 }
 
 function baseJob(ctx: Context, input: { kind: 'publish_post' | 'check_login'; account: Row; binding: Row; device: Row; settings: { chrome_profile_key: string; settings_generation?: number };
-  mode: 'auto' | 'assist'; not_before: number; not_after: number; prepare_lead_min: number }) {
+  mode: JobMode; not_before: number; not_after: number; prepare_lead_min: number }) {
   return {
     kind: input.kind, status: 'queued', device_id: input.device.id, device_history: [input.device.id], social_account_id: input.account.id,
     binding_id: input.binding.id, chrome_profile_key: input.settings.chrome_profile_key, publish_target_id: null, execution_task_id: null, attempt_id: null,
@@ -133,13 +137,14 @@ export function dispatchWorkerJob(ctx: Context, target: Row, task: Row, opts: { 
   }
   const start = notBefore(ctx, target.scheduled_at);
   const timing = workerTiming();
-  const { payload, refs } = buildPublishPayload(ctx, target, task, account, settings);
-  const pending = payload.media.some(item => item.file_id === null);
+  const { payload, refs, coverRef } = buildPublishPayload(ctx, target, task, account, settings);
+  const pending = payload.media.some(item => item.file_id === null) || payload.cover?.file_id === null;
   const job = ctx.create(JOB, {
-    ...baseJob(ctx, { kind: 'publish_post', account, binding, device, settings, mode: mode as 'auto' | 'assist', not_before: start,
+    ...baseJob(ctx, { kind: 'publish_post', account, binding, device, settings, mode: mode as JobMode, not_before: start,
       not_after: start + settings.lateness_limit_min * 60_000, prepare_lead_min: timing.prepareLeadMin }),
     publish_target_id: target.id, execution_task_id: task.id, frozen_hash: task.frozen_hash ?? null, scheduled_for: target.scheduled_at ?? null,
-    payload, payload_hash: digest(payload), media_refs: refs, media_pending: pending, waits_for_job_id: waitsFor, retry_of_job_id: opts.retryOf ?? null,
+    payload, payload_hash: digest(payload), media_refs: refs, ...(coverRef && { cover_ref: coverRef }), media_pending: pending, waits_for_job_id: waitsFor,
+    retry_of_job_id: opts.retryOf ?? null,
   });
   ctx.update('publish_target', target.id, { worker_job_id: job.id });
   ctx.update(TASK, task.id, { route: [{ executor: 'worker', device_id: device.id }], worker_job_id: job.id });
@@ -253,7 +258,15 @@ export function refreshPendingMedia(ctx: Context) {
       return fresh.file_id ? { ...item, ...fresh, sha256: item.sha256 || fresh.sha256 } : item;
     });
     if (media.some(item => !item.file_id && !item.bundled)) continue;
-    const next = { ...payload, media };
+    // E54: the cover must be stored too before the job can be claimed.
+    let cover = payload.cover;
+    if (cover && !cover.file_id) {
+      const ref = job.cover_ref as { asset_id: string | null; asset_version_id: string | null } | undefined;
+      const fresh = ref?.asset_version_id ? jobMedia(ctx, { asset_id: ref.asset_id, asset_version_id: ref.asset_version_id }).media : undefined;
+      if (!fresh?.file_id) continue;
+      cover = { ...cover, ...fresh, sha256: cover.sha256 || fresh.sha256 };
+    }
+    const next = { ...payload, media, ...(cover && { cover }) };
     const parked = job.status === 'needs_owner' && (job.blocker as Data | null)?.code === 'media_unavailable' && !job.claimed_at;
     setJob(ctx, job, { payload: next, payload_hash: digest(next), media_pending: false, ...(parked && { status: 'queued', blocker: null }) });
     addEvent(ctx, job, 'media_ready', { files: media.map(item => item.file_id) });

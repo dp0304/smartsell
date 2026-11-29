@@ -13,6 +13,7 @@ const BLOCKER_SHORT: Record<string, string> = {
   media_unavailable: '拿不到影片', media_hash_mismatch: '影片校驗不符', upload_rejected: '平台拒絕了影片', caption_rejected: '文字框沒有接受文案',
   confirm_dialog: '跳出需要確認的對話框', chrome_unavailable: '找不到或無法啟動 Google Chrome', profile_in_use: 'Chrome 被其他程式占用',
   platform_error: '平台回報錯誤', machine_paused: '機器已暫停', owner_stopped: '機器按了緊急停止', result_conflict: '貼文已連到另一則排程',
+  draft_unconfirmed: '按了「存草稿」，但沒看到平台確認', draft_failed: '平台顯示存草稿失敗', cover_failed: '沒能設定封面，停在「發布」前',
 };
 export const blockerShort = (code: unknown) => BLOCKER_SHORT[String(code)] ?? String(code ?? '');
 
@@ -39,7 +40,7 @@ function text(event: string, detail: Data, machine: string, zone: string): strin
     case 'prepared': return detail.stage === 'final' ? `${machine} 已準備好貼文，等待發布時間` : `${machine} 完成預檢：已登入${str(detail.handle) ? ` @${detail.handle}` : ''}`;
     case 'prepare_blocked': return `${detail.stage === 'preflight' ? '預檢' : '準備'}時停下：${blockerShort(blocker.code)}`;
     case 'blocked': return `停下：${blockerShort(blocker.code)}`;
-    case 'go': return detail.mode === 'assist' ? '中樞放行，等你在機器上按「發布」' : '中樞放行，開始發布';
+    case 'go': return detail.mode === 'assist' ? '中樞放行，等你在機器上按「發布」' : detail.mode === 'draft' ? '中樞放行，開始準備並存成草稿' : '中樞放行，開始發布';
     case 'go_denied': return `中樞暫不放行：${GO_DENIED[String(reason)] ?? reason ?? ''}`;
     case 'started': return detail.go === 'offline' ? `${machine} 連不到中樞，依離線規則開始發布` : `${machine} 開始發布`;
     case 'submitting': return '正在按「發布」';
@@ -47,6 +48,9 @@ function text(event: string, detail: Data, machine: string, zone: string): strin
     case 'readback_pending': return `正在讀回貼文網址（第 ${Number(detail.attempt) || 1} 次）`;
     case 'result': return str(detail.url) ? `已發出：${detail.url}` : '已發出';
     case 'dry_run_done': return '試跑完成：停在「發布」前，沒有發出';
+    // E54: draft mode, the cover, and a job that waits for a Worker that supports it.
+    case 'draft_saved': return `已存成平台草稿（${detail.signal === 'drafts_list' ? '在草稿匣看到' : '平台顯示已存好'}），還沒有發出；請自己發出後貼上網址`;
+    case 'needs_newer_worker': return `${machine} 的 SmartSell Worker 版本太舊，不支援這則的${detail.feature === 'tiktok_cover' ? '自訂封面' : '設定'}；請在那台電腦更新 Worker`;
     case 'failed': return `沒有發出：${blockerShort(detail.code) || str(detail.message) || ''}`;
     case 'missed': return `沒有發出：${missedText(reason)}`;
     case 'missed_unclaimed': return `沒有發出：${missedText(reason ?? 'unclaimed')}`;
@@ -68,7 +72,7 @@ function text(event: string, detail: Data, machine: string, zone: string): strin
         : `你撤銷了 ${str(detail.machine_name) ?? machine}，這個工作已結束`;
     case 'owner_confirmed': return `你確認已發出：${str(detail.url) ?? ''}`.trim();
     case 'owner_marked_not_published': return '你確認沒有發出';
-    case 'owner_resumed': return '你按了「恢復」，機器會重新準備一次';
+    case 'owner_resumed': return detail.without_cover ? '你選了「不用封面繼續」，機器會重新準備一次（不設封面）' : '你按了「恢復」，機器會重新準備一次';
     case 'successor_released': return '前一個工作確定沒有發出，這個工作放行';
     case 'successor_cancelled_predecessor_posted': return '前一個工作已發出或結果不明，這個工作自動取消，不會再發';
     case 'late_fact_after_release': return `${machine} 在撤回後仍回報已發出；系統已記錄並通知你`;

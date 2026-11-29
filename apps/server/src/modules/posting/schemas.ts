@@ -12,7 +12,7 @@ export const MCP_PROVIDERS = ['x', 'tiktok', 'youtube', 'instagram', 'facebook']
 export type McpProvider = typeof MCP_PROVIDERS[number];
 /** Appendix A PostStatus, with E37's `rejected` (the owner rejected the post; only post_update or an explicit resubmit sends it again). */
 export const POST_STATUSES = ['draft', 'blocked', 'awaiting_approval', 'rejected', 'scheduled', 'ready', 'publishing', 'confirming', 'published',
-  'needs_owner', 'missed', 'failed', 'unknown', 'cancelling', 'cancelled'] as const;
+  'needs_owner', 'missed', 'failed', 'unknown', 'cancelling', 'cancelled', 'saved_as_draft'] as const;
 export const DST_CHOICES = ['earlier_occurrence', 'later_occurrence', 'shift_forward'] as const;
 /** Server-side hashtag rule (§7.2): letters, digits and underscore in any script. */
 export const TAG_PATTERN = /^[\p{L}\p{N}_]{1,50}$/u;
@@ -65,17 +65,20 @@ export const toolSchemas = {
     captions: z.object({ default: caption(true), x: caption(), tiktok: caption(), youtube: caption(), instagram: caption(), facebook: caption() })
       .partial().strict().meta({ minProperties: 1 }).describe('Only text the owner gave. Without captions, no_caption must be true.').optional(),
     no_caption: z.literal(true).describe('Post without text. Only after the owner said so; not with captions.').optional(),
+    // E54: TikTok only (X has no video cover on the web).
+    cover_media_id: uuid('TikTok only: an image media_id from media_upload to use as the video cover.').optional(),
     plan_tag: z.string().min(1).max(60).optional(),
     request_id: z.string().regex(/^[A-Za-z0-9._:-]{8,100}$/, { error: 'must be 8-100 characters of A-Z a-z 0-9 . _ : -' })
       .describe('Optional. Reuse to retry the same request safely.').optional(),
   }).strict(),
   post_update: z.object({
     post_id: uuid(),
-    action: z.enum(['reschedule', 'cancel', 'edit_caption']),
+    action: z.enum(['reschedule', 'cancel', 'edit_caption', 'set_cover']),
     when: when().optional(),
     timezone: timezone().optional(),
     dst_choice: dstChoice().optional(),
     caption: caption(true).optional(),
+    cover_media_id: uuid('set_cover: image media_id (TikTok), or null to remove the cover.').nullable().optional(),
     reason: z.string().min(1).max(500).optional(),
   }).strict(),
   posts_list: z.object({
@@ -277,6 +280,9 @@ function crossFieldIssues(tool: HubToolName, value: Data): ArgumentIssue[] {
     if (action === 'cancel') { forbid('when', 'for action cancel'); forbid('caption', 'for action cancel'); forbid('timezone', 'for action cancel'); forbid('dst_choice', 'for action cancel'); }
     if (action === 'edit_caption') { need('caption', 'for action edit_caption'); forbid('when', 'for action edit_caption'); forbid('timezone', 'for action edit_caption'); forbid('dst_choice', 'for action edit_caption'); }
     if (value.caption !== undefined) issues.push(...tagIssues('caption', value.caption));
+    // E54: cover_media_id belongs to set_cover only (null removes the cover).
+    if (action === 'set_cover') { if (!('cover_media_id' in value)) need('cover_media_id', 'for action set_cover (null removes the cover)'); for (const field of ['when', 'timezone', 'dst_choice', 'caption']) forbid(field, 'for action set_cover'); }
+    else forbid('cover_media_id', `for action ${String(action)}`);
   }
   if (tool === 'media_upload') {
     const direct = ['filename', 'bytes', 'sha256', 'mime'].filter(field => value[field] !== undefined);
