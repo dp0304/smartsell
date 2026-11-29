@@ -6,7 +6,7 @@ import { fill } from '../copy';
 import { pauseOf, type PostDetailView } from '../data/hub-types';
 import { useView, useViewContext } from '../data/use-view';
 import { Loaded, RouterLink, useText } from '../parts';
-import { approvalText, blockerText, eventTextEn, hub, missedReasonText } from '../hub-copy';
+import { approvalText, blockerText, eventTextEn, hub, missedReasonText, platformSaysText } from '../hub-copy';
 import { ChannelName, ModeBadge, OnlineBadge, PauseNote, PostActions, PostStatusBadge, isoLocal, localLabel, todayIn, tr } from '../hub-parts';
 import { PostMetrics } from './post-metrics';
 
@@ -38,6 +38,12 @@ function Evidence({ item }: { item: { file_id: string; url: string; label: strin
     : <span className="hub-shot muted">{item.label}</span>;
 }
 
+/** E54: the platform's own words, labelled as the platform's. Plain text only (React escapes it); it is never markup or a link. */
+export function PlatformSays({ text }: { text: string }) {
+  const { l } = useText();
+  return <p className="hub-platform-says"><span className="muted">{l(platformSaysText)}</span><q>{text}</q></p>;
+}
+
 export function PostDetailBody({ detail, compact = false }: { detail: PostDetailView; compact?: boolean }) {
   const { l, lang } = useText();
   const { base } = useViewContext();
@@ -57,13 +63,18 @@ export function PostDetailBody({ detail, compact = false }: { detail: PostDetail
     {blocker && <div className={`hub-callout ${blocker.resumable_by === 'auto' ? 'warn' : 'critical'}`} role="note">
       <strong>{tr(l, blockerText, String(blocker.code))}</strong><p>{blocker.message}</p>
       {blocker.resumable_by === 'auto' && !blocker.message.includes('自動繼續') && <p className="muted">{l(hub.today.autoResume)}</p>}
+      {post.platform_message && <PlatformSays text={post.platform_message} />}
     </div>}
+    {post.status === 'saved_as_draft' && <div className="hub-callout warn" role="note"><strong>{l(hub.common.savedAsDraft)}</strong>
+      <p>{fill(l(hub.post.draftSaved), { machine: post.machine?.name ?? l(hub.common.unknownMachine) })}</p>
+      {post.platform_message && <PlatformSays text={post.platform_message} />}</div>}
+    {!blocker && post.status !== 'saved_as_draft' && post.platform_message && <div className="hub-callout critical" role="note"><PlatformSays text={post.platform_message} /></div>}
     {pause && <PauseNote pause={pause} today={today} zone={post.timezone} compact={compact} />}
     {post.status === 'rejected' && <div className="hub-callout warn" role="note"><strong>{tr(l, approvalText, 'rejected')}</strong><p>{l(hub.post.rejected)}</p></div>}
     {post.status === 'missed' && post.missed_reason && <div className="hub-callout critical" role="note"><strong>{l(hub.today.missed)}</strong>
       <p>{tr(l, missedReasonText, post.missed_reason)}</p></div>}
-    {post.owner_action && <div className="hub-callout warn" role="note">
-      <strong>{fill(l(hub.post.clickWindow), { from: localLabel(post.owner_action.from_local, today, lang), until: post.owner_action.until_local.slice(11), machine: post.owner_action.machine.name })}</strong>
+    {post.owner_action && post.status !== 'saved_as_draft' && <div className="hub-callout warn" role="note">
+      <strong>{fill(l(post.owner_action.kind === 'post_draft' ? hub.post.draftWindow : hub.post.clickWindow), { from: localLabel(post.owner_action.from_local, today, lang), until: post.owner_action.until_local.slice(11), machine: post.owner_action.machine.name })}</strong>
       {post.owner_action.machine.remote_url && <p><a href={post.owner_action.machine.remote_url}>{l(hub.machines.remote)}</a></p>}
     </div>}
     <dl className="hub-facts">
@@ -77,6 +88,8 @@ export function PostDetailBody({ detail, compact = false }: { detail: PostDetail
         {/* WV-10: decided_at is an instant; shown in the post's zone like every other time on this page. */}
         {['approved', 'rejected'].includes(detail.approval.status) && detail.approval.decided_at && <small className="muted"> · {localLabel(isoLocal(detail.approval.decided_at, post.timezone), today, lang)}</small>}
       </dd></div>
+      {post.cover && <div><dt>{l(hub.channels.cover)}</dt><dd>{post.cover.skipped ? l(hub.channels.coverSkipped)
+        : fill(l(hub.channels.coverSet), { media: detail.media.find(item => item.media_id === post.cover!.media_id)?.filename ?? post.cover.media_id.slice(0, 8) })}</dd></div>}
       {!compact && <div><dt>{l(hub.nav.calendar)}</dt><dd><RouterLink to={detail.links.calendar.replace(/^https?:\/\/[^/]+/, '')}>{l(hub.post.calendar)}</RouterLink></dd></div>}
     </dl>
     <section className="hub-block" aria-label={l(hub.post.content)}><h3>{l(hub.post.content)}</h3>

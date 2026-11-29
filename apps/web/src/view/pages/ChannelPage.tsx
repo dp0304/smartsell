@@ -131,10 +131,12 @@ function RiskSection({ channel }: { channel: ChannelDetail }) {
   const ack = channel.risk_ack;
   const handle = channel.handle ? `@${channel.handle}` : '';
   const id = encodeURIComponent(channel.channel_id);
+  // E54: draft mode never clicks Post, so there is nothing to accept while it is on (the section stays for switching back).
+  const draftMode = channel.effective_mode === 'draft';
   return <Section title={l(hub.channels.risk)}>
     <p className="hub-terms">{lang === 'en' ? terms.en : terms.zh_hant}</p>
-    <p className={channel.risk_ack_current ? 'hub-ok-text' : 'hub-alert-text'}>{channel.risk_ack_current ? fill(l(hub.channels.riskAccepted), { at: localLabel(isoLocal(ack!.at, channel.timezone), todayIn(channel.timezone), lang) })
-      : ack ? l(hub.channels.riskOutdated) : l(hub.channels.riskNone)}</p>
+    <p className={channel.risk_ack_current || draftMode ? 'hub-ok-text' : 'hub-alert-text'}>{channel.risk_ack_current ? fill(l(hub.channels.riskAccepted), { at: localLabel(isoLocal(ack!.at, channel.timezone), todayIn(channel.timezone), lang) })
+      : draftMode ? l(hub.channels.riskDraft) : ack ? l(hub.channels.riskOutdated) : l(hub.channels.riskNone)}</p>
     {channel.risk_ack_current ? <>
       <p className="muted hub-small">{l(hub.channels.riskWithdrawHint)}</p>
       <button type="button" className="vs-btn ghost" disabled={!!pending} onClick={() => void run('clear', async () => { await write('DELETE', `/hub/channels/${id}/risk-ack`); return l(hub.action.done); })}>{l(hub.channels.riskWithdraw)}</button>
@@ -211,9 +213,13 @@ function SettingsForm({ channel }: { channel: ChannelDetail }) {
   return <form className="hub-settings" onSubmit={event => void save(event)}>
     <Section title={l(hub.channels.publishing)}>
       <fieldset className="hub-radios"><legend>{l(hub.channels.mode)}</legend>
-        <label><input type="radio" name="execution" checked={draft.execution_mode !== 'browser_assist'} onChange={() => set('execution_mode', 'browser_auto')} />{l(hub.channels.executionAuto)}</label>
+        <label><input type="radio" name="execution" checked={draft.execution_mode === 'browser_auto' || draft.execution_mode === 'api'} onChange={() => set('execution_mode', 'browser_auto')} />{l(hub.channels.executionAuto)}</label>
         <label><input type="radio" name="execution" checked={draft.execution_mode === 'browser_assist'} onChange={() => set('execution_mode', 'browser_assist')} />{l(hub.channels.executionAssist)}</label>
-        {draft.execution_mode !== 'browser_assist' && !channel.risk_ack_current && channel.risk_ack_required && <p className="muted hub-small">{l(hub.channels.riskNone)}</p>}
+        {/* E54: TikTok only — the Worker saves a platform draft and never clicks Post (no risk acknowledgement needed). */}
+        {tiktok ? <label><input type="radio" name="execution" checked={draft.execution_mode === 'browser_draft'} onChange={() => set('execution_mode', 'browser_draft')} />{l(hub.channels.executionDraft)}
+          <small className="muted">{l(hub.channels.executionDraftHint)}</small></label>
+          : channel.provider === 'x' && <p className="muted hub-small">{l(hub.channels.executionDraft)}：{l(hub.channels.executionDraftX)}</p>}
+        {draft.execution_mode === 'browser_auto' && !channel.risk_ack_current && channel.risk_ack_required && <p className="muted hub-small">{l(hub.channels.riskNone)}</p>}
       </fieldset>
       <fieldset className="hub-radios"><legend>{l(hub.channels.approval)}</legend>
         <label><input type="radio" name="approval" checked={draft.approval_mode === 'direct'} onChange={() => set('approval_mode', 'direct')} />{tr(l, approvalModeText, 'direct')}</label>

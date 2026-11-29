@@ -174,7 +174,9 @@ export function channelReadiness(ctx: Context, socialAccountId: string): Channel
     automation_notice: settings.automation_notice_ack?.version === AUTOMATION_NOTICE_VERSION,
     defaults_ready: account.provider !== 'tiktok' || tiktokDefaultsReady(settings.platform_defaults),
     approval_mode_chosen: !!settings.approval_mode_confirmed_at,
-    risk_ack_or_assist: !(RISK_ACK_PROVIDERS as readonly unknown[]).includes(account.provider) || settings.execution_mode === 'browser_assist' || riskAckCurrent(settings.risk_ack),
+    // E54: draft mode never clicks Post, so like 「我自己按發布」 it needs no click-Post risk acknowledgement.
+    risk_ack_or_assist: !(RISK_ACK_PROVIDERS as readonly unknown[]).includes(account.provider) || settings.execution_mode === 'browser_assist'
+      || (settings.execution_mode === 'browser_draft' && channelEffectiveMode(account.provider, settings) === 'draft') || riskAckCurrent(settings.risk_ack),
     dry_run_passed: ctx.list('worker_job').some(job => job.social_account_id === socialAccountId && job.dry_run === true && job.status === 'succeeded'),
   };
 }

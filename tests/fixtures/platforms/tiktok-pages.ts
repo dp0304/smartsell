@@ -1,6 +1,10 @@
 // Fixture TikTok Studio pages (§8.15): upload form with a Draft.js-style
 // caption, hashtag suggestions, visibility combobox, checkboxes, disclosure,
-// post button, continue dialog, content list and settings page.
+// post button, continue dialog, content list and settings page. E54: toasts,
+// inline caption validation, decoy alerts (hidden, off-screen) that must never be
+// read as the platform's message, Save draft with a drafts list, and a cover
+// editor (Edit cover → Upload cover → Confirm) that reports the uploaded image.
+// Modelled on public uploader code; NOT verified against the live TikTok Studio.
 import type { FixturePost, TikTokScenario } from './server.ts';
 
 const esc = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
@@ -76,7 +80,10 @@ export function ttUpload(handle: string, scenario: TikTokScenario, opts: { uploa
 <div class="upload-text-container" id="picker"><input type="file" accept="video/*" id="file" style="display:none"><button id="select" aria-label="${esc(l.select)}">${esc(l.select)}</button></div>
 <div data-e2e="upload_status_container" id="progress"></div>
 <form id="form" hidden>
-  <div class="caption-editor"><div contenteditable="true" role="combobox" aria-expanded="false" aria-label="Caption" class="public-DraftEditor-content" id="caption"></div></div>
+  <div data-e2e="caption_container"><div class="caption-editor"><div contenteditable="true" role="combobox" aria-expanded="false" aria-label="Caption" class="public-DraftEditor-content" id="caption"></div></div>
+    <div class="caption-error" id="caption-error" hidden></div></div>
+  <div data-e2e="cover_container" style="position:absolute;top:110px;right:24px"><img class="cover-image" id="cover-preview" alt="Cover" style="width:54px;height:96px;background:#333" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">
+    <div class="edit-container" id="edit-cover" style="display:inline-block;padding:4px;border:1px solid #ccc">Edit cover</div></div>
   <div class="mention-list-popover" id="popover" hidden><span class="hash-tag-topic" id="suggestion"></span></div>
   <div ${e2e('video_visibility_container')}><span>${esc(l.who)}</span>
     <button type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${esc(l.who)}" id="who">${esc(privacyText)}</button>
@@ -94,15 +101,30 @@ export function ttUpload(handle: string, scenario: TikTokScenario, opts: { uploa
         <label class="Checkbox__root" aria-checked="false" id="branded-label"><input type="checkbox" id="branded">Branded content</label></div>
       <div role="switch" tabindex="0" aria-checked="false" aria-label="AI-generated content" id="ai">AI-generated content</div></div></div>
   <button type="button" ${e2e('post_video_button')} aria-disabled="true" data-disabled="true" id="post">${esc(l.post)}</button>
+  <button type="button" data-e2e="save_draft_button" aria-disabled="true" id="save-draft">Save draft</button>
   <button type="button" id="discard">${esc(l.discard)}</button>
 </form>
 <div id="errors"></div>
-</main>${popups}${scenario === 'captcha' ? captcha : ''}${scenario === 'cookie_banner' ? cookieBanner : ''}`, `${pollScenario}
+<div role="alert" style="display:none">HIDDEN-ALERT never shown</div>
+<div role="alert" style="position:fixed;top:-600px;left:0;width:300px;height:40px">OFFSCREEN-ALERT outside the viewport</div>
+</main>
+<div class="cover-edit-container" role="dialog" aria-label="Edit cover" id="cover-editor" hidden>
+  <div role="tablist"><div role="tab" id="tab-select">Select cover</div><div role="tab" id="tab-upload">Upload cover</div></div>
+  <div id="upload-panel" hidden><input type="file" accept="image/png, image/jpeg, image/jpg" id="cover-file" style="display:none"><p>Upload a JPG or PNG</p></div>
+  <div role="alert" id="cover-error" hidden></div>
+  <div class="cover-edit-footer"><button type="button" class="TUXButton--primary" id="cover-confirm" aria-disabled="true">Confirm</button><button type="button" id="cover-cancel">Cancel</button></div>
+</div>
+<div class="toast-wrapper" aria-live="polite" id="toasts" style="position:fixed;bottom:20px;left:20px;z-index:95"></div>${popups}${scenario === 'captcha' ? captcha : ''}${scenario === 'cookie_banner' ? cookieBanner : ''}`, `${pollScenario}
 const scenario = ${JSON.stringify(scenario)}, uploadMs = ${opts.uploadMs};
 const file = document.getElementById('file'), form = document.getElementById('form'), caption = document.getElementById('caption');
 if (scenario === 'text_rejected') {
-  // The caption editor refuses program input (WA-5); deleting still works, so the box ends up empty.
-  caption.addEventListener('beforeinput', event => { if (event.inputType.startsWith('insert')) event.preventDefault(); });
+  // The caption editor refuses program input (WA-5); deleting still works, so the box ends up empty. E54: TikTok's inline
+  // validation text appears next to the field.
+  caption.addEventListener('beforeinput', event => {
+    if (!event.inputType.startsWith('insert')) return;
+    event.preventDefault();
+    const error = document.getElementById('caption-error'); error.textContent = "Couldn't add text. Remove unsupported characters and try again."; error.hidden = false;
+  });
 }
 const post = document.getElementById('post'), progress = document.getElementById('progress'), popover = document.getElementById('popover');
 let sha = null, uploaded = false, privacy = ${JSON.stringify(opts.lastPrivacy)}, posting = false;
@@ -128,6 +150,43 @@ file.addEventListener('change', async () => {
   progress.innerHTML = ${JSON.stringify(esc(l.uploaded))} + ' <div class="resolution-label-text">1080p</div>';
   uploaded = true;
   post.setAttribute('aria-disabled', 'false'); post.setAttribute('data-disabled', 'false');
+  document.getElementById('save-draft').setAttribute('aria-disabled', 'false');
+});
+// E54: toasts appear in a persistent aria-live container.
+function toast(text) { const item = document.createElement('div'); item.className = 'TUXToast'; item.textContent = text; document.getElementById('toasts').append(item); }
+// E54: the cover editor. The chosen image is hashed and measured; Confirm puts it in the form's preview.
+let cover = null;
+const editor = document.getElementById('cover-editor'), coverFile = document.getElementById('cover-file'), coverConfirm = document.getElementById('cover-confirm');
+document.getElementById('edit-cover').addEventListener('click', () => { editor.hidden = false; });
+document.getElementById('tab-upload').addEventListener('click', () => { document.getElementById('upload-panel').hidden = false; });
+document.getElementById('cover-cancel').addEventListener('click', () => { editor.hidden = true; });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') editor.hidden = true; });
+coverFile.addEventListener('change', async () => {
+  const chosen = coverFile.files[0]; if (!chosen) return;
+  const bytes = await chosen.arrayBuffer();
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(b => b.toString(16).padStart(2, '0')).join('');
+  let size = { width: 0, height: 0 };
+  try { const bitmap = await createImageBitmap(chosen); size = { width: bitmap.width, height: bitmap.height }; bitmap.close(); } catch {}
+  if (scenario === 'cover_error') {
+    const error = document.getElementById('cover-error'); error.textContent = 'Image too small. Upload an image of at least 720 x 1280.'; error.hidden = false;
+    return;
+  }
+  cover = { sha256: digest, type: chosen.type, name: chosen.name, ...size, url: URL.createObjectURL(chosen) };
+  coverConfirm.setAttribute('aria-disabled', 'false');
+});
+coverConfirm.addEventListener('click', () => {
+  if (coverConfirm.getAttribute('aria-disabled') === 'true' || !cover) return;
+  document.getElementById('cover-preview').src = cover.url; editor.hidden = true;
+});
+// E54: Save draft. The fixture server decides per scenario what TikTok answers.
+document.getElementById('save-draft').addEventListener('click', async () => {
+  if (document.getElementById('save-draft').getAttribute('aria-disabled') === 'true') return;
+  fetch('/__fixture/event', { method: 'POST', body: JSON.stringify({ platform: 'tiktok', event: 'save_draft_clicked' }) });
+  const body = { caption: caption.innerText, media_sha256: sha, privacy_level: privacy, cover_sha256: cover?.sha256 ?? null, cover_width: cover?.width ?? null,
+    cover_height: cover?.height ?? null, cover_type: cover?.type ?? null };
+  const reply = await (await fetch('/tiktok/tiktok/web/project/draft/v1/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  if (reply.redirect) { location.href = '/tiktok/tiktokstudio/content'; return; }
+  if (reply.toast) toast(reply.toast);
 });
 caption.addEventListener('input', () => {
   const words = caption.innerText.split(/\\s/); const last = words[words.length - 1] || '';
@@ -156,7 +215,8 @@ for (const id of ['disclose', 'ai']) {
 }
 async function submit() {
   if (posting) return; posting = true;
-  const body = { caption: caption.innerText, media_sha256: sha, privacy_level: privacy, allow_comment: document.getElementById('comment').checked,
+  const body = { caption: caption.innerText, media_sha256: sha, privacy_level: privacy, cover_sha256: cover?.sha256 ?? null, cover_width: cover?.width ?? null,
+    cover_height: cover?.height ?? null, cover_type: cover?.type ?? null, allow_comment: document.getElementById('comment').checked,
     allow_reuse: document.getElementById('reuse').checked, brand: document.getElementById('brand').checked, branded: document.getElementById('branded').checked,
     ai_generated: document.getElementById('ai').getAttribute('aria-checked') === 'true' };
   const reply = await (await fetch('/tiktok/tiktok/web/project/post/v1/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
@@ -208,7 +268,12 @@ setInterval(async () => {
 }, 400);`);
 }
 
-export function ttContent(handle: string, posts: FixturePost[], options: { times?: boolean } = {}) {
+export function ttContent(handle: string, posts: FixturePost[], options: { times?: boolean; drafts?: boolean } = {}) {
+  if (options.drafts) {
+    const rows = posts.map(post => `<div data-tt="components_PostInfoCell_Container" class="row"><span class="draft-caption">${esc(post.text) || '(no caption)'}</span>
+  <span class="status">Draft</span></div>`).join('');
+    return shell('Drafts | TikTok Studio', `${header(handle)}<main><h1>Drafts</h1><div data-tt="components_PostTable_Container">${rows || '<p class="empty">No drafts</p>'}</div></main>`);
+  }
   // The real Studio list shows a human date; `times: false` renders rows without a machine-readable <time> (WA-1).
   const when = (post: FixturePost) => options.times === false ? `<span class="date">${esc(new Date(post.created_at).toDateString())}</span>`
     : `<time datetime="${post.created_at}">${post.created_at}</time>`;

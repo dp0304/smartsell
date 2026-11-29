@@ -9,7 +9,7 @@ import { join, extname } from 'node:path';
 import {
   AUTO_RESUME_BLOCKERS, CLOCK_MARGIN_MS, GO_OFFLINE_ATTEMPTS, GO_OFFLINE_MIN_GAP_MS, OWNER_RESUME_BLOCKERS, PAUSED_GO_RETRY_MS,
   PREFLIGHT_SKIP_IF_CHECKED_WITHIN_MIN, type Blocker, type BlockerCode, type CheckLoginPayload, type ClaimedJob, type DeviceBlocker,
-  type GoResponse, type JobReportData, type JobReportEvent, type PublishPostPayload, type PublishWindow, type ReadMetricsPayload,
+  type GoResponse, type JobMode, type JobReportData, type JobReportEvent, type PublishPostPayload, type PublishWindow, type ReadMetricsPayload,
 } from './contracts.ts';
 import type { Timers } from './clock.ts';
 import type { RuntimeEventBus, LocalJobView } from './events.ts';
@@ -19,6 +19,7 @@ import { ProfileError, type ProfileLease, type Profiles } from './profiles.ts';
 import { HubError } from './protocol.ts';
 import { dryRunBlocker } from '../drivers/dry-run-checks.ts';
 import { blockerMessage, channelLabel, localTime, missedMessage, ownChromeMessage } from '../drivers/messages.ts';
+import { capturePlatformMessage, cleanPlatformText, clipPlatformText } from '../drivers/platform-message.ts';
 import type { DriverRegistry } from '../drivers/registry.ts';
 import type { SelectorStore } from '../drivers/selectors.ts';
 import { DriverAbort, type DriverBlocker, type DriverContext, type PublishDriver, type PublishOutcome } from '../drivers/types.ts';
@@ -368,6 +369,8 @@ export class JobRunner {
       social_account_id: job.claimed.payload.channel.social_account_id, channel_label: messages.channel,
       ...(blocker.step && { step: blocker.step }), ...(blocker.url && { url: blocker.url }),
       ...(blocker.evidence_sha256?.length && { evidence_sha256: blocker.evidence_sha256 }), at: new Date(this.#now()).toISOString(),
+      // E54: the platform's own visible text travels with the blocker as untrusted data.
+      ...(blocker.platform_message && cleanPlatformText(blocker.platform_message) && { platform_message: clipPlatformText(cleanPlatformText(blocker.platform_message)) }),
     };
   }
 
@@ -434,6 +437,13 @@ export class JobRunner {
     return payload.media.map(media => job.media_paths[media.file_id ?? media.bundled ?? media.sha256]).filter((path): path is string => !!path);
   }
 
+  /** E54: the staged custom cover (TikTok), or null. */
+  #coverPath(job: LocalJob) {
+    if (job.claimed.kind !== 'publish_post') return null;
+    const cover = (job.claimed.payload as PublishPostPayload).cover;
+    return cover ? job.media_paths[cover.file_id ?? cover.sha256] ?? null : null;
+  }
+
   #signal(extra?: AbortSignal) {
     return AbortSignal.any([this.#stopped.signal, this.#emergency.signal, ...(extra ? [extra] : [])]);
   }
@@ -473,6 +483,10 @@ export class JobRunner {
       trace: [],
       diagnostics: {},
       messages: this.#messages(job),
+      provider: provider as 'x' | 'tiktok',
+      ...(job.claimed.kind === 'publish_post' && { ownText: [(job.claimed.payload as PublishPostPayload).caption.text] }),
+      coverPath: this.#coverPath(job),
+      skipCover: job.sync.skip_cover === true,
     };
     try { return await fn({ ctx, driver, lease }); }
     finally {
@@ -563,7 +577,7 @@ export class JobRunner {
     const dir = join(this.#deps.media.dir, 'staging', id);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const out: Record<string, string> = {};
-    payload.media.forEach((media, index) => {
+    [...payload.media, ...(payload.cover ? [payload.cover] : [])].forEach((media, index) => {
       const key = media.file_id ?? media.bundled ?? media.sha256;
       const source = cached[key];
       if (!source) return;
@@ -758,7 +772,7 @@ export class JobRunner {
     }
   }
 
-  async #execute(job: LocalJob, goSource: 'hub' | 'offline', mode: 'auto' | 'assist', unlock: () => void) {
+  async #execute(job: LocalJob, goSource: 'hub' | 'offline', mode: JobMode, unlock: () => void) {
     const id = job.claimed.job_id;
     const notAfter = Date.parse(job.claimed.not_after);
     const profileKey = job.claimed.payload.channel.profile_key;
@@ -834,8 +848,22 @@ export class JobRunner {
         return;
       case 'failed':
         this.#finish(id, 'failed', outcome.code, { event: 'failed', code: outcome.code, message: outcome.message, evidence_sha256: outcome.evidence_sha256,
-          ...(job.claimed.dry_run && { trace, diagnostics }) });
+          ...(job.claimed.dry_run && { trace, diagnostics }),
+          ...(outcome.platform_message && { platform_message: clipPlatformText(cleanPlatformText(outcome.platform_message)) }) });
         return;
+      case 'draft_saved': {
+        // E54: a platform draft, confirmed by the platform's own signal. Nothing was posted; the owner posts it there.
+        if (!clicked) {
+          this.#store.update(id, value => { value.state = 'submitting'; value.submitting_at = new Date(this.#now()).toISOString(); });
+          this.#report(id, 'submitting', { event: 'submitting' });
+        }
+        this.#finish(id, 'done', 'draft_saved', { event: 'draft_saved', signal: outcome.signal, evidence_sha256: outcome.evidence_sha256, cover: outcome.cover,
+          ...(outcome.platform_message && { platform_message: clipPlatformText(cleanPlatformText(outcome.platform_message)) }) });
+        this.#deps.events.emit('local_alert', { kind: 'blocker', title: `${this.#messages(current).channel} 已存成草稿`,
+          body: `已在 ${this.#deps.settings.machineName} 的 TikTok Studio 存成草稿，這則還沒有發出：請到那裡檢查後自己按「發布」，再到貼文頁貼上網址。`, web_url: null });
+        this.#deps.drivers.markHealthy(job.claimed.payload.provider as 'x' | 'tiktok');
+        return;
+      }
       case 'blocked': {
         const blocker = job.claimed.dry_run ? dryRunBlocker(outcome.blocker, this.#messages(current)) : outcome.blocker;
         if (blocker.phase === 'after_submit' || clicked) {
@@ -883,6 +911,13 @@ export class JobRunner {
   /** §5.8 read-back: immediately, then READBACK_SCHEDULE_SEC; never clicks. */
   async #readBack(job: LocalJob) {
     const id = job.claimed.job_id;
+    if (job.run_mode === 'draft') {
+      // E54: Save draft was clicked but its result was not recorded (a restart in between). A draft is never read back as a
+      // post and never saved a second time: the owner checks the drafts list.
+      const blocker = this.#fullBlocker(job, { code: 'draft_unconfirmed', phase: 'after_submit', message: blockerMessage('draft_unconfirmed', this.#messages(job), 'after_submit') });
+      this.#finish(id, 'done', 'draft_unconfirmed', { event: 'blocked', blocker: this.#deviceBlocker(blocker) });
+      return;
+    }
     if (job.next_readback_at && this.#now() < Date.parse(job.next_readback_at)) { await this.#waitUntil(id, Date.parse(job.next_readback_at)); return; }
     const payload = job.claimed.payload as PublishPostPayload;
     // WA-1: read-back accepts only posts created after the click (minus a small clock skew), so it is measured from the
@@ -913,8 +948,16 @@ export class JobRunner {
     const attempt = job.readback_attempts + 1;
     if (attempt > schedule.length) {
       let evidence = this.#evidence(id);
-      try { evidence = [...new Set([...evidence, await this.#session(job, ({ ctx }) => ctx.evidence('readback_exhausted'))])]; } catch { /* keep what we have */ }
-      this.#finish(id, 'done', 'outcome_unknown', { event: 'outcome_unknown', reason: 'readback_exhausted', evidence_sha256: evidence });
+      let platformMessage: string | undefined;
+      try {
+        evidence = [...new Set([...evidence, await this.#session(job, async ({ ctx }) => {
+          // E54: whatever the platform shows right now (an error toast, a dialog) goes with the unknown outcome.
+          platformMessage = await capturePlatformMessage(ctx, job.claimed.payload.provider as 'x' | 'tiktok', { exclude: [payload.caption.text] });
+          return ctx.evidence('readback_exhausted');
+        })])];
+      } catch { /* keep what we have */ }
+      this.#finish(id, 'done', 'outcome_unknown', { event: 'outcome_unknown', reason: 'readback_exhausted', evidence_sha256: evidence,
+        ...(platformMessage && { platform_message: platformMessage }) });
       this.#deps.events.emit('local_alert', { kind: 'blocker', title: `${this.#messages(job).channel} 結果不明`,
         body: `${this.#deps.settings.machineName} 已點擊發布，但讀不到 ${this.#messages(job).channel} 的貼文網址。請貼上網址，或確認沒有發出；系統不會自動重發。`, web_url: null });
       return;

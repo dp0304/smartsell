@@ -1,4 +1,4 @@
-// X driver (x@2026.11.2, §8.8). Media is attached before text, text is typed
+// X driver (x@2026.11.3, §8.8). Media is attached before text, text is typed
 // line by line and read back, the account's "Who can reply" default is set and
 // read back (E40), the Post button is clicked at most once and only after
 // onBeforeClick() returned true. Blockers stop the flow.
@@ -11,7 +11,7 @@ import { findStep, pathOf, patternOf } from './selectors.ts';
 import { checkAbort, enabled, insertLines, normalize, parseJson, pollUntil, READBACK_CLICK_SKEW_MS, record, waitStep } from './steps.ts';
 import type { DriverBlocker, DriverContext, LoginState, NodeRef, PrepareResult, PublishDriver, PublishOptions, PublishOutcome, ReadBackHint, ReadBackResult, ResponseWatcher } from './types.ts';
 
-export const X_DRIVER_VERSION = 'x@2026.11.2';
+export const X_DRIVER_VERSION = 'x@2026.11.3';   // E54: platform message, no Post click outside auto
 const READY_TIMEOUT_MS = 30_000;
 const POST_WAIT_MS = 20_000;
 const OWNER_POLL_MS = 2_000;
@@ -360,7 +360,7 @@ export class XDriver implements PublishDriver {
         if (done.processing) return { kind: 'failed', code: 'upload_rejected', message: 'X 在時限內沒有完成影片處理。', evidence_sha256: [await ctx.evidence('upload_timeout')] };
         return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.upload_done', 'before_submit') };
       }
-      if (!done.ok) return { kind: 'failed', code: 'upload_rejected', message: done.message, evidence_sha256: [await ctx.evidence('upload_rejected')] };
+      if (!done.ok) return { kind: 'failed', code: 'upload_rejected', message: done.message, evidence_sha256: [await ctx.evidence('upload_rejected')], platform_message: done.message };
 
       // Steps 4–5: type line by line, read back, one documented correction.
       const expected = normalize(payload.caption.text);
@@ -385,7 +385,7 @@ export class XDriver implements PublishDriver {
       const button = accepted ? await this.#postButton(ctx, 10_000) : undefined;
       if (!accepted || (expected && !button)) {
         // The page stays filled; the owner checks it and clicks Post (assist).
-        const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit');
+        const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit', { field: 'x.textbox' });
         if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'x', { caption: expected, mediaStep: 'x.attached' }); return { kind: 'blocked', blocker }; }
         return await this.#ownerWait(ctx, opts, blocker, creates, handle);
       }
@@ -393,8 +393,9 @@ export class XDriver implements PublishDriver {
 
       const before = await ctx.evidence('before_submit');
       if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'x', { caption: expected, mediaStep: 'x.attached' }); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
-      if (opts.mode === 'assist') {
-        return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit'), creates, handle);
+      // E54: X has no draft mode (the hub never sends it); any mode other than auto waits for the owner's own click.
+      if (opts.mode !== 'auto') {
+        return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit', { capture: false }), creates, handle);
       }
 
       // Auto: exactly one click, only after the runner confirmed and fsynced `submitting`.

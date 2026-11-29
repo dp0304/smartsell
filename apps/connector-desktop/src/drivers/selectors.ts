@@ -44,7 +44,19 @@ export const REQUIRED: Record<'x' | 'tiktok', { steps: string[]; patterns: strin
       'privacy_FOLLOWER_OF_CREATOR', 'privacy_SELF_ONLY'],
   },
 };
-const pathPatterns = new Set(['compose_path', 'home_path', 'upload_path', 'settings_path', 'content_path']);
+/**
+ * E54: platform-message capture, draft mode and cover steps. Every one of them is UNVERIFIED on the live sites until the owner
+ * runs a live check (docs/restructure/phase1-owner-checklist.md); a downloaded table must still define them.
+ */
+export const REQUIRED_E54: Record<'x' | 'tiktok', { steps: string[]; patterns: string[] }> = {
+  x: { steps: ['x.platform_message'], patterns: [] },
+  tiktok: {
+    steps: ['tt.platform_message', 'tt.toast', 'tt.save_draft', 'tt.draft_row', 'tt.draft_empty', 'tt.cover_preview', 'tt.cover_edit', 'tt.cover_editor',
+      'tt.cover_upload_tab', 'tt.cover_file_input', 'tt.cover_confirm'],
+    patterns: ['drafts_path', 'draft_saved_text', 'draft_failed_text'],
+  },
+};
+const pathPatterns = new Set(['compose_path', 'home_path', 'upload_path', 'settings_path', 'content_path', 'drafts_path']);
 
 function regex(source: string, where: string) {
   if (source.length > 200) throw new SelectorTableError(`${where}: regex longer than 200 characters`);
@@ -91,8 +103,8 @@ function validateProvider(value: unknown, provider: 'x' | 'tiktok'): ProviderSel
     else regex(item, `${provider}.patterns.${key}`);
     outPatterns[key] = item;
   }
-  for (const id of REQUIRED[provider].steps) if (!outSteps[id]) throw new SelectorTableError(`${provider}: missing step ${id}`);
-  for (const key of REQUIRED[provider].patterns) if (!outPatterns[key]) throw new SelectorTableError(`${provider}: missing pattern ${key}`);
+  for (const id of [...REQUIRED[provider].steps, ...REQUIRED_E54[provider].steps]) if (!outSteps[id]) throw new SelectorTableError(`${provider}: missing step ${id}`);
+  for (const key of [...REQUIRED[provider].patterns, ...REQUIRED_E54[provider].patterns]) if (!outPatterns[key]) throw new SelectorTableError(`${provider}: missing pattern ${key}`);
   return { steps: outSteps, patterns: outPatterns };
 }
 

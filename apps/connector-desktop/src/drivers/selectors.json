@@ -59,7 +59,15 @@
       "x.metric_repost": { "primary": [{ "css": "[data-testid=\"retweet\"]", "attr": "aria-label" }, { "css": "[data-testid=\"unretweet\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "repost|retweet|轉貼|轉發|转帖|转发", "attr": "aria-label" }] },
       "x.metric_like": { "primary": [{ "css": "[data-testid=\"like\"]", "attr": "aria-label" }, { "css": "[data-testid=\"unlike\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "like|喜歡|喜欢", "attr": "aria-label" }] },
       "x.metric_bookmark": { "primary": [{ "css": "[data-testid=\"bookmark\"]", "attr": "aria-label" }, { "css": "[data-testid=\"removeBookmark\"]", "attr": "aria-label" }], "fallback": [{ "role": "button", "name": "bookmark|書籤|书签", "attr": "aria-label" }] },
-      "x.metric_views": { "primary": [{ "css": "a[href*=\"/analytics\"]", "attr": "aria-label" }], "fallback": [] }
+      "x.metric_views": { "primary": [{ "css": "a[href*=\"/analytics\"]", "attr": "aria-label" }], "fallback": [] },
+      "x.platform_message": {
+        "primary": [
+          { "css": "[data-testid=\"toast\"]" }, { "css": "[role=\"alert\"]" }, { "css": "[role=\"alertdialog\"]" },
+          { "css": "[role=\"dialog\"]:not(:has([data-testid=\"tweetTextarea_0\"]))" },
+          { "css": "[aria-live=\"assertive\"]" }, { "css": "[aria-live=\"polite\"]" }
+        ],
+        "fallback": []
+      }
     },
     "patterns": {
       "toast_success": "Your post was sent|已发送|已傳送|已發佈",
@@ -87,7 +95,7 @@
       "metric_bookmarks": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:bookmarks?|(?:個|个|則)?(?:書籤|书签))",
       "metric_views": "(\\d[\\d,.]*[KMB萬万]?)\\s*(?:views?|次?(?:觀看|观看|查看|瀏覽|浏览))",
       "metrics_unavailable_text": "This post is unavailable|this page doesn['’]t exist|This post was deleted|這則貼文無法使用|此頁面不存在|这个帖子不可用|该页面不存在",
-      "unverified": "^(x\\.metric_|metric_|metrics_)"
+      "unverified": "^(x\\.metric_|metric_|metrics_|x\\.platform_message$)"
     }
   },
   "tiktok": {
@@ -161,6 +169,48 @@
         "primary": [{ "css": "[data-e2e=\"user-unique-id\"]", "pattern": "@?([A-Za-z0-9_.]{2,24})" }],
         "fallback": [{ "css": "[data-e2e=\"nav-profile\"]", "pattern": "@([A-Za-z0-9_.]{2,24})" }]
       },
+      "tt.platform_message": {
+        "primary": [
+          { "css": "[role=\"alert\"]" }, { "css": "[role=\"alertdialog\"]" }, { "css": "[role=\"dialog\"]" },
+          { "css": "[aria-live=\"assertive\"]" }, { "css": "[aria-live=\"polite\"]" }, { "css": "[class*=\"toast\" i]" }
+        ],
+        "fallback": []
+      },
+      "tt.field_message": {
+        "primary": [{ "css": "[data-e2e=\"caption_container\"] [class*=\"error\" i]" }, { "css": "[data-e2e=\"upload_status_container\"] [class*=\"error\" i]" }],
+        "fallback": []
+      },
+      "tt.toast": { "primary": [{ "css": "[class*=\"toast\" i]" }, { "css": "[role=\"alert\"]" }, { "css": "[aria-live=\"polite\"]" }], "fallback": [] },
+      "tt.save_draft": {
+        "primary": [{ "css": "button[data-e2e=\"save_draft_button\"]" }],
+        "fallback": [{ "role": "button", "name": "^(Save draft|存草稿|儲存草稿|保存草稿|存為草稿)$" }]
+      },
+      "tt.draft_row": { "primary": [{ "css": "div[data-tt=\"components_PostTable_Container\"] div[data-tt=\"components_PostInfoCell_Container\"]" }], "fallback": [] },
+      "tt.draft_empty": { "primary": [{ "css": "body", "text": "No drafts|沒有草稿|暂无草稿|還沒有草稿|尚無草稿" }], "fallback": [] },
+      "tt.cover_preview": {
+        "primary": [{ "css": "[data-e2e=\"cover_container\"] img", "attr": "src" }],
+        "fallback": [{ "css": "img[class*=\"cover-image\"]", "attr": "src" }]
+      },
+      "tt.cover_edit": {
+        "primary": [{ "css": "[data-e2e=\"cover_container\"] .edit-container" }],
+        "fallback": [{ "css": "div.edit-container", "text": "Edit cover|編輯封面|编辑封面" }]
+      },
+      "tt.cover_editor": {
+        "primary": [{ "css": ".cover-edit-container" }],
+        "fallback": [{ "css": "[role=\"dialog\"]", "text": "Upload cover|上傳封面|上传封面" }]
+      },
+      "tt.cover_upload_tab": {
+        "primary": [{ "css": ".cover-edit-container [role=\"tab\"]", "text": "^(Upload cover|上傳封面|上传封面)$" }],
+        "fallback": [{ "css": ".cover-edit-container div", "text": "^(Upload cover|上傳封面|上传封面)$" }]
+      },
+      "tt.cover_file_input": {
+        "primary": [{ "css": ".cover-edit-container input[type=\"file\"][accept*=\"image\"]", "hidden": "allow" }],
+        "fallback": [{ "css": "input[type=\"file\"][accept*=\"image\"]", "hidden": "allow" }]
+      },
+      "tt.cover_confirm": {
+        "primary": [{ "css": ".cover-edit-footer button.TUXButton--primary" }],
+        "fallback": [{ "scope": ".cover-edit-container", "role": "button", "name": "^(Confirm|確認|确认|Save|儲存|保存)$" }]
+      },
       "tt.captcha": {
         "primary": [
           { "css": "#captcha_container", "hidden": "allow" }, { "css": "#captcha-verify-image", "hidden": "allow" },
@@ -202,7 +252,10 @@
       "privacy_FOLLOWER_OF_CREATOR": "^(Followers|粉丝|粉絲)$",
       "privacy_SELF_ONLY": "^(Only you|Only me|仅自己|只有你|僅自己)$",
       "metrics_unavailable_text": "Video currently unavailable|This video is unavailable|Couldn['’]t find this (video|post)|影片目前無法觀看|影片無法使用|视频目前不可用|无法找到该视频",
-      "unverified": "^(tt\\.metric_|metrics_)"
+      "unverified": "^(tt\\.metric_|metrics_|tt\\.(cover_|draft_|save_draft$|field_message$|platform_message$|toast$)|drafts?_)",
+      "drafts_path": "/tiktokstudio/content?tab=draft",
+      "draft_saved_text": "Saved to drafts|Draft saved|saved as a draft|已儲存為草稿|已存為草稿|已存入草稿|草稿已儲存|已保存到草稿|草稿已保存",
+      "draft_failed_text": "Couldn['’]t save|Failed to save|Unable to save|儲存失敗|无法保存|保存失败|無法儲存"
     }
   }
 }

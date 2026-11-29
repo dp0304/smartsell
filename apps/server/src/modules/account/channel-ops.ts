@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  ADMIN, AUTOMATION_NOTICE_VERSION, Problem, RISK_ACK_PROVIDERS, RISK_TERMS, RISK_TERMS_VERSION,
+  ADMIN, AUTOMATION_NOTICE_VERSION, DRAFT_PROVIDERS, Problem, RISK_ACK_PROVIDERS, RISK_TERMS, RISK_TERMS_VERSION,
   type ApprovalMode, type ChannelSettingsRecord, type Context, type Data, type DriverProvider, type Operation, type PlatformDefaults,
   type PublishWindow, type Row, type TikTokDefaults, type WorkerJobStatus, type XDefaults,
 } from '@smartsell/contracts';
@@ -101,7 +101,12 @@ export function parseSettingsPatch(body: Data, provider: string): Partial<Pick<C
   const patch: Data = {};
   if ('execution_mode' in body) {
     if (body.execution_mode === 'api') throw new Problem(422, 'EXECUTION_MODE_UNAVAILABLE', '第 1 階段還不支援以官方 API 發布，請選「Worker 代發」或「Worker 準備好、我自己按」');
-    if (!['browser_auto', 'browser_assist'].includes(String(body.execution_mode))) issues.push({ path: 'execution_mode', message: '需為 browser_auto 或 browser_assist' });
+    // E54: browser_draft (save as a platform draft, the owner posts it) only where the web editor keeps the video in a draft.
+    if (body.execution_mode === 'browser_draft' && !(DRAFT_PROVIDERS as readonly string[]).includes(provider)) {
+      throw new Problem(422, 'DRAFT_MODE_UNSUPPORTED', '「存成平台草稿，你自己發」目前只支援 TikTok：X 網頁版的草稿無法確定會保留影片或圖片。請選「Worker 代發」或「Worker 準備好、我自己按」。',
+        { provider, supported: [...DRAFT_PROVIDERS] });
+    }
+    if (!['browser_auto', 'browser_assist', 'browser_draft'].includes(String(body.execution_mode))) issues.push({ path: 'execution_mode', message: '需為 browser_auto、browser_assist 或 browser_draft' });
     patch.execution_mode = body.execution_mode;
   }
   if ('approval_mode' in body) {
@@ -264,7 +269,7 @@ export const channelOperations: Operation[] = [
     method: 'PATCH', path: `${channelPath}/settings`, name: 'hub_channels_update_settings', roles: ADMIN,
     summary: 'Update a channel\'s execution mode, approval mode, limits and platform defaults (person only; If-Match required)',
     contract: { bodyRequired: true, body: strict({
-      execution_mode: { type: 'string', enum: ['browser_auto', 'browser_assist'] }, approval_mode: { type: 'string', enum: ['direct', 'needs_approval'] },
+      execution_mode: { type: 'string', enum: ['browser_auto', 'browser_assist', 'browser_draft'] }, approval_mode: { type: 'string', enum: ['direct', 'needs_approval'] },
       daily_cap: { type: 'integer', minimum: 1, maximum: 50 }, lateness_limit_min: { type: 'integer', minimum: LATENESS_MIN, maximum: 240 },
       caption_limit: { type: ['integer', 'null'], minimum: 1, maximum: 25000 }, timezone: { type: 'string' },
       window: { type: ['object', 'null'] }, platform_defaults: { type: 'object' },

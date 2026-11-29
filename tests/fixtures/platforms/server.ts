@@ -21,7 +21,11 @@ export type XScenario = 'ok' | 'zh_hant' | 'login_expired' | 'captcha' | 'two_fa
   | 'post_error_once' | 'reply_control_missing';
 export type TikTokScenario = 'ok' | 'zh_hant' | 'login_expired' | 'captcha' | 'two_factor' | 'outdated' | 'slow_upload' | 'popups'
   | 'continue_dialog' | 'no_toast' | 'created_hidden' | 'post_error_not_created' | 'handle_changed' | 'cookie_banner' | 'legacy_iframe'
-  | 'challenge_after_post' | 'text_rejected';
+  | 'challenge_after_post' | 'text_rejected'
+  // E54: Save draft → a toast (draft_ok); no toast but the draft is listed (draft_list_only); nothing at all (draft_no_signal);
+  // a failure toast (draft_error); a redirect to the content page without saving (draft_redirect, a navigation that is no
+  // signal); the cover editor refuses the image (cover_error).
+  | 'draft_ok' | 'draft_list_only' | 'draft_no_signal' | 'draft_error' | 'draft_redirect' | 'cover_error';
 export type Scenario = XScenario | TikTokScenario;
 
 export const X_SCENARIOS: readonly XScenario[] = ['ok', 'zh_hant', 'login_expired', 'captcha', 'two_factor', 'outdated', 'slow_upload', 'no_toast',
@@ -29,7 +33,7 @@ export const X_SCENARIOS: readonly XScenario[] = ['ok', 'zh_hant', 'login_expire
   'post_error_once', 'reply_control_missing'];
 export const TIKTOK_SCENARIOS: readonly TikTokScenario[] = ['ok', 'zh_hant', 'login_expired', 'captcha', 'two_factor', 'outdated', 'slow_upload', 'popups',
   'continue_dialog', 'no_toast', 'created_hidden', 'post_error_not_created', 'handle_changed', 'cookie_banner', 'legacy_iframe', 'challenge_after_post',
-  'text_rejected'];
+  'text_rejected', 'draft_ok', 'draft_list_only', 'draft_no_signal', 'draft_error', 'draft_redirect', 'cover_error'];
 
 export interface FixturePost {
   platform: Platform; id: string; author: string; text: string; media_sha256: string | null; created_at: string; job_hint: string | null;
@@ -45,6 +49,8 @@ export interface PlatformFixtures {
   setScenario(platform: Platform, name: Scenario): void;
   scenario(platform: Platform): Scenario;
   posts(): FixturePost[];
+  /** E54: drafts saved through TikTok Studio's Save draft (never posts). */
+  drafts(): FixturePost[];
   pageLoads(): Record<string, number>;
   events(): { platform: string; event: string; at: string }[];
   ownerClick(platform: Platform): void;
@@ -86,6 +92,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
   const xProcessingMs = options.xProcessingMs ?? 1500;
   let scenarios: Record<Platform, Scenario> = { x: 'ok', tiktok: 'ok' };
   let posts: FixturePost[] = [];
+  let drafts: FixturePost[] = [];
   let loads: Record<string, number> = {};
   let events: { platform: string; event: string; at: string }[] = [];
   let ownerClicks: Record<Platform, number> = { x: 0, tiktok: 0 };
@@ -181,6 +188,17 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
       lastPrivacy = String(body.privacy_level ?? lastPrivacy);
       return json(response, 200, { status_code: 0, status_msg: '', navigate: scenario !== 'no_toast' && scenario !== 'created_hidden' });
     }
+    if (request.method === 'POST' && path === '/tiktok/web/project/draft/v1/') {
+      // E54: Save draft. Never creates a post.
+      const body = await readBody(request);
+      const save = () => drafts.push({ platform: 'tiktok', id: `draft-${drafts.length + 1}`, author: ttViewer(), text: String(body.caption ?? '').replace(/ /g, ' '),
+        media_sha256: typeof body.media_sha256 === 'string' ? body.media_sha256 : null, created_at: new Date().toISOString(), job_hint: null, options: body });
+      if (scenario === 'draft_error') return json(response, 200, { status_code: 5, toast: "Couldn't save draft. Try again later." });
+      if (scenario === 'draft_redirect') return json(response, 200, { status_code: 0, redirect: true });
+      if (scenario === 'draft_no_signal') return json(response, 200, { status_code: 0 });
+      save();
+      return json(response, 200, { status_code: 0, ...(scenario !== 'draft_list_only' && { toast: 'Saved to drafts' }) });
+    }
     if (request.method !== 'GET') return json(response, 404, { error: 'not found' });
     if (path === '/login') return page(response, '/tiktok/login', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', false));
     if (path === '/login/verify') return page(response, '/tiktok/login/verify', ttLogin(url.searchParams.get('next') ?? '/tiktok/tiktokstudio/upload', true));
@@ -197,6 +215,8 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
       if (path === '/tiktokstudio/upload') return page(response, '/tiktok/tiktokstudio/upload', ttUpload(ttViewer(), scenario, { uploadMs: scenario === 'slow_upload' ? slowUploadMs : uploadMs, lastPrivacy }));
       if (path === '/tiktokstudio/settings') return page(response, '/tiktok/tiktokstudio/settings', ttSettings(ttViewer(), FIXTURE_TT_USER_ID, scenario));
       if (path === '/tiktokstudio/content') {
+        // E54: ?tab=draft lists the drafts (rows without a /video/ link).
+        if (url.searchParams.get('tab') === 'draft') return page(response, '/tiktok/tiktokstudio/content?tab=draft', ttContent(ttViewer(), [...drafts].reverse(), { drafts: true }));
         const own = posts.filter(item => item.platform === 'tiktok' && !item.hidden).reverse();
         return page(response, '/tiktok/tiktokstudio/content', ttContent(ttViewer(), own, { times: contentRowTimes }));
       }
@@ -259,6 +279,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     },
     scenario: platform => scenarios[platform],
     posts: () => structuredClone(posts),
+    drafts: () => structuredClone(drafts),
     pageLoads: () => ({ ...loads }),
     events: () => [...events],
     ownerClick(platform) { ownerClicks = { ...ownerClicks, [platform]: (ownerClicks[platform] ?? 0) + 1 }; },
@@ -275,7 +296,7 @@ export async function startPlatformFixtures(options: FixtureOptions = {}): Promi
     setPostMetrics(id, metrics) { posts = posts.map(post => post.id === id ? { ...post, metrics } : post); },
     setPostWall(platform, wall) { walls = { ...walls, [platform]: wall }; },
     reset() {
-      scenarios = { x: 'ok', tiktok: 'ok' }; posts = []; loads = {}; events = []; ownerClicks = { x: 0, tiktok: 0 }; uploads = new Map();
+      scenarios = { x: 'ok', tiktok: 'ok' }; posts = []; drafts = []; loads = {}; events = []; ownerClicks = { x: 0, tiktok: 0 }; uploads = new Map();
       lastPrivacy = 'PUBLIC_TO_EVERYONE'; xRefusedOnce = false; contentRowTimes = true; walls = { x: null, tiktok: null };
     },
     close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }),

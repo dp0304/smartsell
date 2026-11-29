@@ -10,17 +10,20 @@ export const postStatusText: Table = {
   cancelling: ['取消中', 'Cancelling'], cancelled: ['已取消', 'Cancelled'],
   // E37: the owner rejected it; it goes out again only after a change (改到…) or an explicit resubmission.
   rejected: ['已駁回', 'Rejected'],
+  // E54: draft mode — a platform draft waits for the owner to post it.
+  saved_as_draft: ['已存成草稿，等你發出', 'Saved as a draft — you post it'],
 };
 export const postStatusTone: Record<string, 'good' | 'warning' | 'critical' | 'info' | 'neutral'> = {
   draft: 'neutral', blocked: 'warning', awaiting_approval: 'warning', scheduled: 'info', ready: 'info', publishing: 'info', confirming: 'info',
   published: 'good', needs_owner: 'critical', missed: 'critical', failed: 'critical', unknown: 'critical', cancelling: 'neutral', cancelled: 'neutral',
-  rejected: 'neutral',
+  rejected: 'neutral', saved_as_draft: 'warning',
 };
 export const jobStatusText: Table = {
   queued: ['排隊中', 'Queued'], claimed: ['機器已領取', 'Claimed'], ready: ['已準備好', 'Ready'], running: ['執行中', 'Running'],
   submitting: ['正在按發布', 'Submitting'], result_pending: ['等待結果', 'Waiting for result'], succeeded: ['完成', 'Done'], needs_owner: ['要你處理', 'Needs you'],
   failed: ['失敗', 'Failed'], missed: ['錯過', 'Missed'], outcome_unknown: ['結果不明', 'Result unknown'], unreported: ['未回報', 'Not reported'],
   releasing: ['撤回中', 'Releasing'], cancelled: ['已取消', 'Cancelled'], superseded: ['已被新版本取代', 'Superseded'],
+  draft_saved: ['已存成草稿', 'Saved as a draft'],
 };
 export const jobKindText: Table = { publish_post: ['發布', 'Post'], check_login: ['檢查登入', 'Login check'], read_metrics: ['讀取成效', 'Metrics read'] };
 export const blockerText: Table = {
@@ -32,7 +35,11 @@ export const blockerText: Table = {
   confirm_dialog: ['需要確認的對話框', 'Confirmation dialog'], chrome_unavailable: ['Chrome 無法啟動', 'Chrome unavailable'],
   profile_in_use: ['Chrome 被占用', 'Chrome profile in use'], platform_error: ['平台回報錯誤', 'Platform error'], machine_paused: ['機器已暫停', 'Machine paused'],
   owner_stopped: ['緊急停止', 'Emergency stop'], result_conflict: ['結果衝突', 'Result conflict'],
+  draft_unconfirmed: ['存草稿後沒看到平台確認', 'No confirmation after Save draft'], draft_failed: ['平台顯示存草稿失敗', 'The platform could not save the draft'],
+  cover_failed: ['封面沒設好', 'Cover not set'],
 };
+/** E54: the label before the platform's own visible text (untrusted; rendered as plain text after it, never as markup). */
+export const platformSaysText: Label = ['平台顯示：', 'The platform says: '];
 export const missedReasonText: Table = {
   not_approved: ['沒有在期限內核准', 'Not approved before the deadline'], late: ['超過遲到上限', 'Past the lateness limit'],
   machine_was_off: ['機器當時沒開', 'The machine was off'], owner_not_clicked: ['沒有人按「發布」', 'Nobody clicked Post'],
@@ -46,7 +53,7 @@ export const loginText: Table = {
   unknown: ['不明（機器離線）', 'Unknown (machine offline)'], checking: ['檢查中', 'Checking'], verified: ['已登入', 'Signed in'],
   login_required: ['要重新登入', 'Sign-in required'], identity_mismatch: ['登入的不是這個帳號', 'Wrong account'], challenge: ['要完成驗證', 'Verification required'],
 };
-export const modeText: Table = { auto: ['Worker 自動發', 'Worker posts'], assist: ['要你按發布', 'You click Post'], owner: ['手動發布', 'Manual'] };
+export const modeText: Table = { auto: ['Worker 自動發', 'Worker posts'], assist: ['要你按發布', 'You click Post'], draft: ['存成草稿，你自己發', 'Saved as a draft, you post it'], owner: ['手動發布', 'Manual'] };
 export const approvalModeText: Table = { direct: ['Agent 說要發就直接發', 'Post what the Agent schedules'], needs_approval: ['要我在網頁按核准', 'I approve on the web'] };
 export const approvalText: Table = {
   approved_by_channel_policy: ['已依帳號設定自動核准', 'Approved by the channel setting'], approved: ['已核准', 'Approved'],
@@ -84,12 +91,13 @@ export const alertKindText: Table = {
   upload_done: ['上傳完成', 'Upload done'], upload_failed: ['上傳失敗', 'Upload failed'], machine_offline_with_jobs: ['機器離線', 'Machine offline'],
   machine_setup: ['機器設定', 'Machine setup'], published: ['已發布', 'Published'], daily_summary: ['每日摘要', 'Daily summary'],
   offline_run_stale_settings: ['離線時用了舊設定', 'Offline run used old settings'], handle_changed: ['帳號名稱改變', 'Handle changed'],
+  draft_saved: ['已存成草稿', 'Draft saved'],
 };
 export const attentionKindText: Table = {
   job_blocker: ['要你處理', 'Needs you'], approval: ['核准', 'Approval'], click_post: ['按發布', 'Click Post'], login: ['登入', 'Sign-in'],
   machine_offline: ['機器離線', 'Machine offline'], machine_setup: ['機器設定', 'Machine setup'], missed: ['沒有發出', 'Missed'], unknown: ['結果不明', 'Result unknown'],
   driver_outdated: ['頁面改版', 'Page changed'], dry_run_fallback: ['試跑', 'Dry run'], channel_setup: ['帳號設定', 'Channel setup'],
-  publishing_paused: ['已暫停', 'Paused'],
+  publishing_paused: ['已暫停', 'Paused'], draft_saved: ['存成草稿', 'Draft saved'],
 };
 /** English timeline labels; zh-Hant uses the hub's sentence (TimelineEntry.text). */
 export const eventTextEn: Record<string, string> = {
@@ -106,6 +114,7 @@ export const eventTextEn: Record<string, string> = {
   login_state: 'Login state', cancelled_unclaimed: 'Cancelled before it was claimed', lease_expired: 'Lease expired',
   metrics: 'Read the public counts',
   machine_retired: 'You retired the machine',
+  draft_saved: 'Saved as a platform draft (not posted)', needs_newer_worker: 'Needs a newer SmartSell Worker on the machine',
 };
 
 /**
@@ -173,7 +182,7 @@ export const hub = {
     status: ['狀態', 'Status'], time: ['時間', 'Time'], none: ['沒有', 'None'], online: ['在線', 'Online'], offline: ['離線', 'Offline'], paused: ['已暫停', 'Paused'],
     lastSeen: ['最後上線', 'Last seen'], cancel: ['取消', 'Cancel'], close: ['關閉', 'Close'], save: ['儲存', 'Save'], saving: ['儲存中…', 'Saving…'],
     sending: ['送出中…', 'Sending…'], done: ['完成', 'Done'], noCaption: ['不帶文字', 'No caption'], manual: ['手動', 'Manual'], back: ['返回', 'Back'],
-    viewAll: ['查看全部', 'View all'], platformPost: ['平台上的貼文', 'Post on the platform'], unknownMachine: ['機器', 'machine'], refresh: ['重新整理', 'Refresh'],
+    viewAll: ['查看全部', 'View all'], platformPost: ['平台上的貼文', 'Post on the platform'], unknownMachine: ['機器', 'machine'], refresh: ['重新整理', 'Refresh'], savedAsDraft: ['已存成草稿，等你發出', 'Saved as a draft — you post it'],
     yes: ['是', 'Yes'], no: ['否', 'No'], never: ['從未', 'Never'],
   },
   today: {
@@ -223,7 +232,7 @@ export const hub = {
     readiness: ['就緒', 'Ready'], noMachine: ['還沒綁機器', 'No machine'],
     checklist: ['就緒清單', 'Readiness checklist'],
     logged_in: ['已登入', 'Signed in'], automation_notice: ['已確認自動化告知', 'Automation notice acknowledged'], defaults_ready: ['TikTok 預設選項已設定', 'TikTok defaults set'],
-    approval_mode_chosen: ['已選擇核准方式', 'Approval mode chosen'], risk_ack_or_assist: ['已確認代按發布的風險，或選了「我自己按發布」', 'Risk accepted, or "I click Post myself"'],
+    approval_mode_chosen: ['已選擇核准方式', 'Approval mode chosen'], risk_ack_or_assist: ['已確認代按發布的風險，或選了「我自己按發布」或「存成平台草稿」', 'Risk accepted, or "I click Post myself" or "Save as a platform draft"'],
     dry_run_passed: ['試跑通過', 'Dry run passed'],
     checkLogin: ['檢查登入', 'Check login'],
     bind: ['換機器', 'Change machine'], bindTitle: ['換到另一台機器', 'Move to another machine'],
@@ -232,9 +241,15 @@ export const hub = {
     ownedConfirm: ['我確認這是我自己的帳號', 'I confirm this is my own account'],
     notice: ['自動化告知', 'Automation notice'], noticeAck: ['我了解', 'I understand'], noticeDone: ['已確認：', 'Acknowledged: '],
     publishing: ['發布方式', 'How it posts'], executionAuto: ['Worker 代發', 'The Worker posts'], executionAssist: ['Worker 準備好、我自己按', 'The Worker prepares, I click Post'],
+    // E54 (TikTok only): the Worker fills everything and saves a platform draft; it never clicks Post, so no risk acknowledgement.
+    executionDraft: ['存成平台草稿，你自己發', 'Save as a platform draft; you post it'],
+    executionDraftHint: ['Worker 填好影片、文案和設定後按「存草稿」，不會按「發布」，所以不需要同意代按發布。之後請在 TikTok Studio 的草稿匣自己發出，再到貼文頁貼上網址。', 'The Worker fills in the video, caption and settings and clicks Save draft — never Post — so no risk acknowledgement is needed. You then post it from TikTok Studio\'s drafts and paste the URL on the post page.'],
+    executionDraftX: ['X 不提供：X 網頁版的草稿無法確定會保留影片或圖片。', 'Not for X: X web drafts may not keep video or images.'],
+    cover: ['自訂封面', 'Custom cover'], coverSet: ['有（{media}）', 'Yes ({media})'], coverSkipped: ['你選了不用封面繼續', 'You chose to continue without it'],
     approvalHint: ['沒在期限內核准的貼文不會發出，系統會事先提醒。', 'Posts not approved before the deadline do not go out; you get reminders first.'],
     risk: ['代按發布', 'Clicking Post for you'], riskNone: ['尚未同意：到點會停在發布前，等你在機器上按「發布」。', 'Not accepted: at the time it stops before Post and waits for you on the machine.'],
-    riskAccepted: ['已同意（{at}）', 'Accepted ({at})'], riskOutdated: ['條款已更新，請重新確認。', 'The terms changed; please confirm again.'],
+    riskAccepted: ['已同意（{at}）', 'Accepted ({at})'],
+    riskDraft: ['目前是「存成平台草稿，你自己發」：Worker 不會按「發布」，不需要同意。改回「Worker 代發」時才需要。', 'Now "Save as a platform draft; you post it": the Worker never clicks Post, so nothing to accept. Needed only if you switch back to "The Worker posts".'], riskOutdated: ['條款已更新，請重新確認。', 'The terms changed; please confirm again.'],
     riskAccept: ['同意並允許代按發布', 'Accept and allow clicking Post'], riskWithdraw: ['撤回同意', 'Withdraw'],
     riskCheck: ['我了解並接受上述風險，允許 Worker 在這個帳號代按發布', 'I understand and accept the risk above and allow the Worker to click Post for this account'],
     riskType: ['輸入帳號名稱 {handle} 確認', 'Type the handle {handle} to confirm'], riskNeedsHandle: ['還不知道這個帳號的名稱，請先按「檢查登入」。', 'The handle is not known yet; click "Check login" first.'],
@@ -271,6 +286,9 @@ export const hub = {
     verification_manual_confirmed: ['你手動確認', 'Confirmed by you'], evidence: ['截圖', 'Screenshots'], uploading: ['上傳中 {pct}%', 'Uploading {pct}%'],
     deadline: ['期限 {at}', 'deadline {at}'], approveBy: ['請在 {at} 前核准，之後這則不會發出。', 'Approve before {at}; after that it will not go out.'],
     approvedBy: ['已核准（{at}）', 'Approved ({at})'], clickWindow: ['{from}–{until} 要你在 {machine} 按「發布」', '{from}–{until} you click Post on {machine}'],
+    // E54: draft mode.
+    draftWindow: ['{from}–{until} 會在 {machine} 的 TikTok Studio 存成草稿，之後由你自己發出', '{from}–{until} it is saved as a TikTok Studio draft on {machine}; you post it yourself'],
+    draftSaved: ['已在 {machine} 的 TikTok Studio 存成草稿，這則還沒有發出。請到那裡檢查後自己按「發布」，再按「貼上網址」。', 'Saved as a draft in TikTok Studio on {machine}; it is not posted yet. Check it there, post it yourself, then use "Paste URL".'],
     attempts: ['執行次數', 'Attempts'], goSource: ['放行來源', 'Go from'], goHub: ['中樞', 'Hub'], goOffline: ['離線規則', 'Offline rule'],
     noActions: ['這則貼文目前沒有需要你做的事。', 'Nothing to do for this post right now.'], previewing: ['載入預覽…', 'Loading preview…'],
     noMedia: ['沒有媒體', 'No media'], shaShort: ['SHA-256', 'SHA-256'],
@@ -282,6 +300,9 @@ export const hub = {
     approve: ['核准', 'Approve'], reject: ['駁回', 'Reject'], cancel: ['取消這則', 'Cancel this post'], reschedule: ['改到…', 'Reschedule…'], retry: ['立刻重試', 'Retry now'],
     resume: ['恢復', 'Resume'], confirm_result: ['貼上網址（確認已發出）', 'Paste URL (it was posted)'], mark_not_published: ['確認沒發出', 'It was not posted'],
     force_release: ['強制釋放', 'Force release'],
+    // E54: a post stopped because its cover could not be set continues without the cover (the owner's choice only).
+    resume_without_cover: ['不用封面繼續', 'Continue without the cover'],
+    resumeWithoutCoverHint: ['機器會重新準備一次，這次不設定封面（TikTok 會用影片的畫面當封面）。', 'The machine prepares it again without the cover (TikTok uses a frame of the video).'],
     cancelHint: ['取消後這則不會發出。機器已領取的，會先顯示「取消中」，機器確認後才算取消。', 'Cancelled posts do not go out. If a machine already claimed it, it shows "Cancelling" until the machine confirms.'],
     rescheduleHint: ['選新的時間（{zone}）。需要核准的帳號會重新送審。', 'Pick a new time ({zone}). Channels that need approval are resubmitted.'],
     retryHint: ['這則在準備時被擋下、還沒開始發。處理好問題後，按這裡立刻重新準備一次。', 'It was blocked while preparing and never started. Once fixed, this prepares it again right away.'],

@@ -3,7 +3,7 @@
 // navigator, webdriver flags or any fingerprint surface.
 import { createHash } from 'node:crypto';
 import type { CdpEvent, CdpPipe } from '../chrome.ts';
-import type { CdpPage, Modifier, NodeRef, ResponseWatcher, WatchedResponse } from './types.ts';
+import type { CdpPage, ImageCrop, Modifier, NodeRef, ResponseWatcher, WatchedResponse } from './types.ts';
 
 export class NavigationError extends Error {
   constructor(message: string, readonly url: string) { super(message); this.name = 'NavigationError'; }
@@ -351,6 +351,67 @@ export class ChromeCdpPage implements CdpPage {
       }),
       stop: () => { this.#watchers.delete(watcher); },
     };
+  }
+
+  /** E54: the node's box intersects the viewport (a rendered overlay the owner can actually see). */
+  inViewport(node: NodeRef) {
+    return this.#callOn<boolean>(node, `function () {
+      if (!this.isConnected) return false;
+      const rect = this.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.right > 0 && rect.top < innerHeight && rect.left < innerWidth;
+    }`).then(value => value === true).catch(() => false);
+  }
+
+  /**
+   * E54: image transcode in this tab's isolated world (no native library). The bytes go in base64 chunks below the
+   * extension's 1 MB native-messaging limit, createImageBitmap decodes them (EXIF orientation applied), `plan` picks the crop
+   * from the decoded size, and an OffscreenCanvas draws it at the planned size and encodes a JPEG. The page's own scripts
+   * cannot see the isolated world; nothing is attached to the document.
+   */
+  async transcodeImage(bytes: Buffer, plan: (size: { width: number; height: number }) => ImageCrop, quality: number) {
+    const key = `__smartsellImage${Math.random().toString(36).slice(2, 10)}`;
+    const base64 = bytes.toString('base64');
+    const CHUNK = 512 * 1024;
+    try {
+      await this.#evaluate(`(globalThis[${JSON.stringify(key)}] = { parts: [] }, true)`);
+      for (let at = 0; at < base64.length; at += CHUNK) {
+        await this.#evaluate(`(globalThis[${JSON.stringify(key)}].parts.push(${JSON.stringify(base64.slice(at, at + CHUNK))}), true)`);
+      }
+      const size = await this.#evaluatePromise<{ width: number; height: number }>(`(async () => {
+        const slot = globalThis[${JSON.stringify(key)}];
+        const binary = atob(slot.parts.join('')); slot.parts = [];
+        const data = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) data[index] = binary.charCodeAt(index);
+        slot.bitmap = await createImageBitmap(new Blob([data]), { imageOrientation: 'from-image' });
+        return { width: slot.bitmap.width, height: slot.bitmap.height };
+      })()`);
+      const crop = plan(size);
+      const out = await this.#evaluatePromise<string>(`(async () => {
+        const slot = globalThis[${JSON.stringify(key)}];
+        const crop = ${JSON.stringify(crop)};
+        const canvas = new OffscreenCanvas(crop.out_width, crop.out_height);
+        const context = canvas.getContext('2d');
+        context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
+        context.drawImage(slot.bitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.out_width, crop.out_height);
+        const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: ${Number(quality)} });
+        const view = new Uint8Array(await blob.arrayBuffer());
+        let binary = '';
+        for (let index = 0; index < view.length; index += 0x8000) binary += String.fromCharCode(...view.subarray(index, index + 0x8000));
+        return btoa(binary);
+      })()`, 30_000);
+      return Buffer.from(out, 'base64');
+    } finally {
+      await this.#evaluate(`(globalThis[${JSON.stringify(key)}]?.bitmap?.close?.(), delete globalThis[${JSON.stringify(key)}], true)`).catch(() => {});
+    }
+  }
+
+  async #evaluatePromise<T>(expression: string, timeout = 10_000): Promise<T> {
+    const contextId = await this.#context();
+    const reply = await this.#send<{ result: { value?: T }; exceptionDetails?: { exception?: { description?: string } } }>('Runtime.evaluate', {
+      expression, contextId, returnByValue: true, awaitPromise: true, timeout,
+    }, timeout + 5_000);
+    if (reply.exceptionDetails) throw new Error(`Page evaluation failed: ${reply.exceptionDetails.exception?.description?.split('\n')[0] ?? 'error'}`);
+    return reply.result.value as T;
   }
 
   async axSnapshotHash() {

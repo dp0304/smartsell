@@ -3,7 +3,7 @@
 // only then last_sync_at; the outbox is drained before claiming; failures
 // back off 2–60 s with ±20% jitter (15 s cap when a job is due within 10 min).
 import {
-  isFactReport, type DevicePosture, type HeartbeatV2Request, type HeartbeatV2Response, type JobReportData, type RemoteAccess,
+  isFactReport, WORKER_FEATURES, type DevicePosture, type HeartbeatV2Request, type HeartbeatV2Response, type JobReportData, type RemoteAccess,
 } from './contracts.ts';
 import type { HubClock } from './clock.ts';
 import type { ConnectionEvent, ConnectionState, RuntimeEventBus } from './events.ts';
@@ -214,6 +214,7 @@ export class Supervisor {
       client_version: this.#o.clientVersion, protocol: 2, drivers: drivers.health(selectors.health), jobs,
       ...(state.released_jobs.length && { released_jobs: [...state.released_jobs] }),
       outbox_depth: store.outboxDepth(), worker_time: new Date(clock.now()).toISOString(), applied_sync_generation: state.applied_sync_generation,
+      features: [...WORKER_FEATURES],
     };
     const arch = heartbeatArch(this.#o.arch ?? process.arch);
     if (arch) request.arch = arch;
@@ -250,7 +251,8 @@ export class Supervisor {
         if (held) {
           value.sync = { hold: held.hold, hold_reason: held.hold_reason, mode: held.mode, resume_token: held.resume_token,
             machine_paused: response.paused, pause_all: response.pause_all,
-            channel_paused: channelPaused.get(value.claimed.payload.channel.social_account_id) ?? false, synced_at: syncedAt };
+            channel_paused: channelPaused.get(value.claimed.payload.channel.social_account_id) ?? false, synced_at: syncedAt,
+            ...(held.skip_cover === true && { skip_cover: true }) };
           value.hub_absent = 0;
           if (held.fencing_token !== value.fence) lostFence.push(value.claimed.job_id);
         } else if (!revoked.has(value.claimed.job_id)) {
@@ -285,7 +287,7 @@ export class Supervisor {
     const { store, clock, hub } = this.#o;
     const pending = new Set(store.outbox().map(entry => entry.job_id));
     const held = [...new Set([...store.heldJobIds(), ...pending])];
-    const response = await hub.claim({ kinds: ['publish_post', 'check_login', 'read_metrics'], horizon_minutes: 1440, max: 10, held_job_ids: held });
+    const response = await hub.claim({ kinds: ['publish_post', 'check_login', 'read_metrics'], horizon_minutes: 1440, max: 10, held_job_ids: held, features: [...WORKER_FEATURES] });
     if (!response || !Array.isArray(response.jobs)) throw new HubError('client', 'Unexpected claim response');
     store.updateState(state => { state.last_sync_at = new Date(clock.now()).toISOString(); });
     if (response.jobs.length) this.#o.runner.addClaimed(response.jobs);

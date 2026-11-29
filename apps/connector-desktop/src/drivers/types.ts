@@ -1,6 +1,6 @@
 // Driver interface (§8.6). A driver may click the Post button at most once per
 // publish() call, and only after onBeforeClick() resolved true (§5.11 rule 4).
-import type { BlockerCode, ClaimedJob, DriverTraceStep, DryRunDiagnostics, LoginState as HubLoginState } from '../runtime/contracts.ts';
+import type { BlockerCode, ClaimedJob, DriverTraceStep, DryRunDiagnostics, JobMode, LoginState as HubLoginState } from '../runtime/contracts.ts';
 import type { SelectorTable } from './selectors.ts';
 
 export type DriverProvider = 'x' | 'tiktok';
@@ -41,7 +41,17 @@ export interface CdpPage {
   axSnapshotHash(): Promise<string>;
   bringToFront(): Promise<void>;
   close(): Promise<void>;
+  /** E54: whether the node's box intersects the viewport (platform-message capture reads only on-screen overlays). */
+  inViewport?(node: NodeRef): Promise<boolean>;
+  /**
+   * E54: decodes an image in an isolated world of this tab (createImageBitmap, EXIF orientation applied), lets `plan` choose
+   * the crop from the decoded size, and returns that crop drawn at the planned size as a JPEG. No native image library.
+   */
+  transcodeImage?(bytes: Buffer, plan: (size: { width: number; height: number }) => ImageCrop, quality: number): Promise<Buffer>;
 }
+
+/** E54: a source rectangle drawn into an output of `out_width` × `out_height` (uniform scale: never stretched). */
+export interface ImageCrop { sx: number; sy: number; sw: number; sh: number; out_width: number; out_height: number }
 
 export interface DriverContext {
   page: CdpPage;
@@ -66,6 +76,14 @@ export interface DriverContext {
   readyTimeoutMs?: number;
   /** zh-Hant message context (§8.10): machine name, channel label and deadline. */
   messages: { machine: string; channel: string; deadline: string };
+  /** E54: which driver this context serves (platform-message capture picks that provider's selectors). */
+  provider?: DriverProvider;
+  /** E54: text SmartSell itself put on the page (the caption); never reported as the platform's message. */
+  ownText?: readonly string[];
+  /** E54: local path of the job's custom cover image (TikTok), if any. */
+  coverPath?: string | null;
+  /** E54: the owner resumed without the custom cover. */
+  skipCover?: boolean;
 }
 
 export type LoginState = Exclude<HubLoginState, 'unknown' | 'checking'>;
@@ -74,6 +92,8 @@ export interface DriverBlocker {
   code: BlockerCode; phase: 'prepare' | 'before_submit' | 'after_submit'; message: string; step?: string; url?: string; evidence_sha256?: string[];
   /** Diagnostics for driver_outdated (§8.11). */
   ax_hash?: string;
+  /** E54: the platform's own visible message (overlays, toasts, inline validation), trimmed to 300 characters. Untrusted. */
+  platform_message?: string;
 }
 /**
  * What publish() learned for read-back. `known_ids` (WA-1, TikTok): the Studio content list's video ids read before the
@@ -87,14 +107,17 @@ export type PublishOutcome =
   | { kind: 'aborted' }
   | { kind: 'submitted'; hint: PublishHint; submitted_by: 'auto' | 'owner'; evidence_sha256: string[] }
   | { kind: 'blocked'; blocker: DriverBlocker }
-  | { kind: 'failed'; code: 'upload_rejected' | 'caption_rejected' | 'media_hash_mismatch'; message: string; evidence_sha256: string[] };
+  | { kind: 'failed'; code: 'upload_rejected' | 'caption_rejected' | 'media_hash_mismatch'; message: string; evidence_sha256: string[]; platform_message?: string }
+  /** E54 (draft mode): the platform confirmed the draft with its own visible signal. Nothing was posted. */
+  | { kind: 'draft_saved'; signal: 'toast' | 'drafts_list'; evidence_sha256: string[]; cover: 'set' | 'skipped' | 'none'; platform_message?: string };
 export type ReadBackResult =
   | { kind: 'found'; url: string; external_post_id: string; published_at: string | null }
   | { kind: 'not_yet' }
   | { kind: 'blocked'; blocker: DriverBlocker };
 
 export interface PublishOptions {
-  dryRun: boolean; mode: 'auto' | 'assist';
+  /** E54: `draft` fills everything and saves a platform draft instead of Post; any mode other than `auto` never clicks Post. */
+  dryRun: boolean; mode: JobMode;
   /** Runner checks revocation, writes `submitting` and fsyncs; true means click now. */
   onBeforeClick(): Promise<boolean>;
   /** Polled every 2 s while the owner is expected to click (assist, caption_rejected). */

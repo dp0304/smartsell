@@ -199,7 +199,7 @@ export function periodProgress(span: Span, today: string): { day: number; days: 
 
 // Phase 1 post statuses that already say what happened (missed, unknown, needs you, …) are not also marked overdue.
 const SETTLED = new Set(['published', 'failed', 'expired', 'closed', 'cancelled', 'cancel_requested', 'superseded',
-  'missed', 'unknown', 'needs_owner', 'publishing', 'confirming', 'cancelling', 'rejected']);
+  'missed', 'unknown', 'needs_owner', 'publishing', 'confirming', 'cancelling', 'rejected', 'saved_as_draft']);
 export interface CalendarSummary {
   counts: Record<string, number>;
   needs: Record<NeedsHuman, number> & { total: number };

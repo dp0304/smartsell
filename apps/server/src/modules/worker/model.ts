@@ -124,11 +124,15 @@ export function fullBlocker(ctx: Context, job: Row, input: Partial<DeviceBlocker
   const resumable: Blocker['resumable_by'] = input.code === 'result_conflict' || input.phase === 'after_submit' ? 'none' : owner ? 'owner' : 'auto';
   // The Worker's `message` is the platform's own text; the owner sentence is the template filled with it once (U7). The raw
   // text is kept as platform_message so an alert can fill its own template without wrapping the owner sentence again.
-  const platformMessage = str(input.message)?.slice(0, 200);
-  const message = template ? fill(template, { machine, channel, deadline, step: input.step, platform_message: platformMessage })
+  // E54: a Worker that captures the platform's visible message sends it as platform_message; that wins. Without it the
+  // legacy rule stays: the message is the platform's text only for a template that quotes it ({platform_message}).
+  const reported = str(input.platform_message);
+  const legacy = template?.includes('{platform_message}') ? str(input.message)?.slice(0, 200) : undefined;
+  const platformMessage = reported ?? legacy;
+  const message = template ? fill(template, { machine, channel, deadline, step: input.step, platform_message: platformMessage ?? str(input.message)?.slice(0, 200) })
     : str(input.message) ?? `${machine} 的 ${channel} 需要你處理（截止 ${deadline}）。`;
   return {
-    code: input.code, phase: input.phase, message, ...(template && platformMessage && { platform_message: platformMessage }),
+    code: input.code, phase: input.phase, message, ...(platformMessage && { platform_message: platformMessage }),
     resumable_by: resumable, machine_id: String(job.device_id), machine_name: machine,
     social_account_id: String(job.social_account_id), channel_label: channel,
     ...(input.step && { step: String(input.step).slice(0, 120) }), ...(input.url && { url: String(input.url).slice(0, 2048) }),

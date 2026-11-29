@@ -25,10 +25,11 @@ export function waitingOn(ctx: Context, successor: Row): Row | undefined {
 export function releaseSuccessors(ctx: Context, predecessor: Row) {
   const pred = locate(ctx, JOB, predecessor.id) ?? predecessor;
   const status = String(pred.status);
-  const ended = ['succeeded', 'failed', 'missed', 'cancelled', 'superseded', 'outcome_unknown'].includes(status);
+  // E54: draft_saved counts like a post: a draft of this post exists on the platform, so a successor never saves or posts it again.
+  const ended = ['succeeded', 'failed', 'missed', 'cancelled', 'superseded', 'outcome_unknown', 'draft_saved'].includes(status);
   if (!ended) return;
   for (const successor of ctx.list(JOB).filter(row => row.waits_for_job_id === pred.id && !row.waits_released_at && row.status === 'queued')) {
-    const posted = status === 'succeeded' || status === 'outcome_unknown' || mayHavePosted(ctx, pred);
+    const posted = status === 'succeeded' || status === 'outcome_unknown' || status === 'draft_saved' || mayHavePosted(ctx, pred);
     if (posted) {
       // The event goes first: S10 reads it to raise late_fact_after_release keyed by the predecessor (S10 ledger item 6).
       addEvent(ctx, successor, 'successor_cancelled_predecessor_posted', { predecessor_job_id: pred.id, predecessor_status: status });

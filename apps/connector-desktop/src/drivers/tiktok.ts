@@ -1,4 +1,4 @@
-// TikTok Studio driver (tiktok@2026.11.2, §8.9). Popups are dismissed only
+// TikTok Studio driver (tiktok@2026.11.3, §8.9). Popups are dismissed only
 // with options that change no account setting; privacy is always set
 // explicitly; code 7 / "Something went wrong" after Post is a hard stop: the
 // video is uploaded and the owner clicks Post. The driver never retries Post.
@@ -8,10 +8,12 @@ import { detectTikTok, observeUntilCleared, toBlocker } from './detect.ts';
 import { confirmDiscarded, noteCaption, readStepText } from './dry-run-checks.ts';
 import { findEvery, findStep, pathOf, patternOf, type Found } from './selectors.ts';
 import { checkAbort, enabled, normalize, parseJson, pollUntil, READBACK_CLICK_SKEW_MS, record, selectAllModifier, waitStep } from './steps.ts';
+import { capturePlatformMessage } from './platform-message.ts';
+import { draftSnapshot, saveTikTokDraft, setTikTokCover } from './tiktok-studio.ts';
 import { DriverAbort, type DriverBlocker, type DriverContext, type LoginState, type PrepareResult, type PublishDriver, type PublishOptions, type PublishOutcome,
   type PublishHint, type ReadBackHint, type ReadBackResult, type ResponseWatcher } from './types.ts';
 
-export const TIKTOK_DRIVER_VERSION = 'tiktok@2026.11.2';
+export const TIKTOK_DRIVER_VERSION = 'tiktok@2026.11.3';   // E54: draft mode, cover, platform message
 const READY_TIMEOUT_MS = 30_000;
 const POST_WAIT_MS = 60_000;
 // How long an error on the page waits for the response watcher to read TikTok's own answer (§8.9).
@@ -393,8 +395,10 @@ export class TikTokDriver implements PublishDriver {
 
   async publish(ctx: DriverContext, job: ClaimedJob, opts: PublishOptions): Promise<PublishOutcome> {
     const payload = job.payload as PublishPostPayload;
-    // WA-1: what the content list already shows, before this video exists (no read-back after a dry run).
-    const knownIds = opts.dryRun ? undefined : await this.#contentIds(ctx);
+    // WA-1: what the content list already shows, before this video exists (no read-back after a dry run). E54: draft mode
+    // reads the drafts list instead (its success signal), and a draft is never read back as a post.
+    const drafts = opts.mode === 'draft' && !opts.dryRun ? await draftSnapshot(ctx) : undefined;
+    const knownIds = opts.dryRun || opts.mode === 'draft' ? undefined : await this.#contentIds(ctx);
     const hint: PublishHint = knownIds ? { known_ids: knownIds } : {};
     const ready = await this.#upload(ctx, 'before_submit');
     if (!ready.ok) return { kind: 'blocked', blocker: ready.blocker };
@@ -416,8 +420,15 @@ export class TikTokDriver implements PublishDriver {
       // Neither "Uploaded" nor an upload error within the time limit, and no blocker: §8.11 driver_outdated (owner can resume).
       if (!uploaded) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'tt.uploaded', 'before_submit') };
       if (uploaded.kind === 'blocked') return { kind: 'blocked', blocker: await toBlocker(ctx, uploaded.blocked.code, 'before_submit', { url: uploaded.blocked.url }) };
-      if (uploaded.kind === 'error') return { kind: 'failed', code: 'upload_rejected', message: 'TikTok 顯示上傳失敗。', evidence_sha256: [await ctx.evidence('upload_rejected')] };
+      if (uploaded.kind === 'error') {
+        const platformMessage = await capturePlatformMessage(ctx, 'tiktok', { field: 'tt.upload_error' });
+        return { kind: 'failed', code: 'upload_rejected', message: platformMessage ?? 'TikTok 顯示上傳失敗。', evidence_sha256: [await ctx.evidence('upload_rejected')],
+          ...(platformMessage && { platform_message: platformMessage }) };
+      }
       await this.#popups(ctx);
+      // E54: the owner's cover, set and read back before anything else; a failure stops before Post (cover_failed).
+      const cover = await setTikTokCover(ctx);
+      if (cover.status === 'failed') { if (opts.dryRun) await this.#discard(ctx); return { kind: 'blocked', blocker: cover.blocker }; }
 
       const captionOk = await this.#caption(ctx, payload.caption.text);
       if (opts.dryRun) noteCaption(ctx, payload.caption.text, await readStepText(ctx, 'tiktok', 'tt.caption'));
@@ -428,7 +439,7 @@ export class TikTokDriver implements PublishDriver {
       const optionBlocker = await this.#options(ctx, options, payload.media[0]?.duration_ms ?? null);
       if (optionBlocker) return { kind: 'blocked', blocker: optionBlocker };
       if (!captionOk) {
-        const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit');
+        const blocker = await toBlocker(ctx, 'caption_rejected', 'before_submit', { field: 'tt.caption' });
         if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'tiktok', { caption: payload.caption.text, mediaStep: 'tt.uploaded' }); return { kind: 'blocked', blocker }; }
         return await this.#ownerWait(ctx, opts, blocker, posts, hint);
       }
@@ -441,7 +452,12 @@ export class TikTokDriver implements PublishDriver {
       if (!button) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'tt.post_button', 'before_submit') };
       const before = await ctx.evidence('before_submit');
       if (opts.dryRun) { await this.#discard(ctx); await confirmDiscarded(ctx, 'tiktok', { caption: payload.caption.text, mediaStep: 'tt.uploaded' }); return { kind: 'dry_run_done', evidence_sha256: [before] }; }
-      if (opts.mode === 'assist') return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit'), posts, hint);
+      // E54: draft mode saves a platform draft and never clicks Post; any other non-auto mode waits for the owner's click.
+      if (opts.mode === 'draft') {
+        return await saveTikTokDraft(ctx, opts, { discard: () => this.#discard(ctx), outdated: step => this.#outdated(ctx, step, 'before_submit') },
+          { before, drafts, captionPrefix: [...payload.caption.text].slice(0, 30).join(''), cover: cover.status });
+      }
+      if (opts.mode !== 'auto') return await this.#ownerWait(ctx, opts, await toBlocker(ctx, 'owner_click_required', 'before_submit', { capture: false }), posts, hint);
 
       if (!await ctx.page.clickable(button.node)) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'tt.post_button', 'before_submit') };
       if (!await opts.onBeforeClick()) { await this.#discard(ctx); return { kind: 'aborted' }; }

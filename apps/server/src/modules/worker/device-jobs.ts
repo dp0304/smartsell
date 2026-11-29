@@ -2,6 +2,7 @@ import {
   FACT_EVENTS, Problem, WORKER_JOB_KINDS, isFactReport,
   type Blocker, type BlockerCode, type ClaimedJob, type Context, type Data, type DeviceBlocker, type DevicePosture, type DriverHealth,
   type GoDenyReason, type HeartbeatV2Response, type HeldJobState, type JobReportEvent, type RevokeReason, type Row, type WorkerJobKind,
+  type JobMode, type PublishPostPayload, type WorkerFeature, WORKER_FEATURES, PLATFORM_MESSAGE_MAX,
 } from '@smartsell/contracts';
 import { activePause, approvalValid, channelEffectiveMode, channelSettingsFor, inPublishWindow, localMinute } from '../../../../../packages/domain/src/publishing/index.js';
 import { alertHandleChanged, alertLateFact, alertOfflineStaleSettings } from '../alerts/index.js';
@@ -155,13 +156,43 @@ function paused(ctx: Context, job: Row): boolean {
   return !!activePause(ctx, { brand_id: account?.brand_id, social_account_id: job.social_account_id });
 }
 
-/** The current effective mode as the Worker may use it: a withdrawn risk acknowledgement means assist (§4.5). */
-export function currentMode(ctx: Context, job: Row): 'auto' | 'assist' {
+/** E54: what the job's machine said it supports (heartbeat or claim). An older Worker lists nothing. */
+export function deviceFeatures(ctx: Context, deviceId: unknown): WorkerFeature[] {
+  const device = locate(ctx, 'connector_device', deviceId);
+  return Array.isArray(device?.worker_features) ? (device!.worker_features as unknown[]).filter((item): item is WorkerFeature => (WORKER_FEATURES as readonly unknown[]).includes(item)) : [];
+}
+
+/** E54: the features a heartbeat or claim body lists, or undefined when it lists none (an older Worker). */
+function featuresOf(body: Data): WorkerFeature[] | undefined {
+  if (!Array.isArray(body.features)) return undefined;
+  return [...new Set((body.features as unknown[]).filter((item): item is WorkerFeature => (WORKER_FEATURES as readonly unknown[]).includes(item)))].sort();
+}
+/** Stores the machine's features only when they change (no write per heartbeat). */
+function featuresPatch(device: Row, body: Data): Data | undefined {
+  const features = featuresOf(body) ?? [];
+  const stored = Array.isArray(device.worker_features) ? device.worker_features as unknown[] : [];
+  return stored.length === features.length && stored.every((item, index) => item === features[index]) ? undefined : { worker_features: features };
+}
+
+/**
+ * The current effective mode as the Worker may use it: a withdrawn risk acknowledgement means assist (§4.5). E54: draft
+ * mode only for a Worker that lists platform_draft — an older Worker would click Post for any mode but assist, so it gets
+ * assist (the owner clicks Post on that machine) until it is updated.
+ */
+export function currentMode(ctx: Context, job: Row): JobMode {
   if (job.dry_run === true) return 'auto';
   const account = accountOf(ctx, job);
   const settings = account ? channelSettingsFor(ctx, account.id) : undefined;
   if (!account || !settings) return job.mode === 'auto' ? 'auto' : 'assist';
-  return channelEffectiveMode(account.provider, settings) === 'auto' ? 'auto' : 'assist';
+  const mode = channelEffectiveMode(account.provider, settings);
+  if (mode === 'draft') return deviceFeatures(ctx, job.device_id).includes('platform_draft') ? 'draft' : 'assist';
+  return mode === 'auto' ? 'auto' : 'assist';
+}
+
+/** E54: a job whose payload needs a feature the machine does not list is not handed to it (the cover would be dropped). */
+function missingFeature(ctx: Context, job: Row, features: readonly WorkerFeature[]): WorkerFeature | null {
+  if (job.kind === 'publish_post' && (job.payload as PublishPostPayload | undefined)?.cover && !features.includes('tiktok_cover')) return 'tiktok_cover';
+  return null;
 }
 
 /** Items 3–6: what a go would refuse right now. These are also the heartbeat's hold (§5.4.1). */
@@ -205,11 +236,11 @@ function limitReason(ctx: Context, job: Row): GoDenyReason | null {
 function heldState(ctx: Context, job: Row): HeldJobState {
   const hold = holdReason(ctx, job);
   return { job_id: job.id, fencing_token: Number(job.fencing_token), hold: !!hold, hold_reason: hold?.reason ?? null, mode: currentMode(ctx, job),
-    resume_token: Number(job.resume_token ?? 0) };
+    resume_token: Number(job.resume_token ?? 0), ...(job.skip_cover === true && { skip_cover: true }) };
 }
 
 /** Remembers what the machine was last told, so an offline run on older settings can be named afterwards (§5.4.3 started). */
-function noteSynced(ctx: Context, job: Row, state: { hold: boolean; mode: 'auto' | 'assist' }) {
+function noteSynced(ctx: Context, job: Row, state: { hold: boolean; mode: JobMode }) {
   const previous = job.synced_view as Data | undefined;
   if (previous?.hold === state.hold && previous?.mode === state.mode) return;
   ctx.update(JOB, job.id, { synced_view: { hold: state.hold, mode: state.mode, at: ctx.now } });
@@ -268,7 +299,8 @@ export function heartbeatV2(ctx: Context, device: Row, body: Data): HeartbeatV2R
   });
   // E9: the CPU decides which macOS package latest_worker names; stored only when it changes (no write per heartbeat).
   const arch = body.arch === 'arm64' || body.arch === 'x64' ? body.arch : undefined;
-  const write = arch && device.arch !== arch ? { ...patch, arch } : patch;
+  const features = featuresPatch(device, body);
+  const write = arch && device.arch !== arch || features ? { ...patch, ...(arch && device.arch !== arch && { arch }), ...features } : patch;
   if (write) ctx.update('connector_device', device.id, write);
   // The hub treats released_jobs exactly like `released` reports (§5.4.1).
   for (const id of released) {
@@ -307,6 +339,10 @@ export function claimJobs(ctx: Context, device: Row, body: Data) {
   const held = new Set(Array.isArray(body.held_job_ids) ? (body.held_job_ids as unknown[]).filter((id): id is string => typeof id === 'string').slice(0, 500) : []);
   recordClaimPresence(ctx, device);
   noteMetricsClaimer(ctx, device, kinds);
+  // E54: a claim also says what the Worker supports (it may arrive before the first heartbeat of a new version).
+  const featurePatch = featuresOf(body) ? featuresPatch(device, body) : undefined;
+  if (featurePatch) ctx.update('connector_device', device.id, featurePatch);
+  const features = featuresOf(body) ?? deviceFeatures(ctx, device.id);
   const serverTime = new Date().toISOString();
   if (device.paused === true) return { jobs: [], server_time: serverTime };
   const candidates: Row[] = [];
@@ -314,6 +350,13 @@ export function claimJobs(ctx: Context, device: Row, body: Data) {
     if (job.status === 'queued' && time(job.not_after) < now(ctx)) {
       addEvent(ctx, job, 'missed_unclaimed', { reason: job.media_pending ? 'media_unavailable' : 'unclaimed', via: 'claim' });
       setJob(ctx, job, { status: 'missed', finished_at: ctx.now });
+      continue;
+    }
+    const missing = missingFeature(ctx, job, features);
+    if (missing) {
+      // Recorded once; the job stays queued (and is missed at not_after) until the machine runs a Worker that supports it.
+      const last = jobEvents(ctx, job.id).at(-1);
+      if (!(last?.event === 'needs_newer_worker' && (last.detail as Data | undefined)?.feature === missing)) addEvent(ctx, job, 'needs_newer_worker', { feature: missing, via: 'claim' });
       continue;
     }
     if (claimableNow(ctx, job, horizon * 60_000)) candidates.push(job);
@@ -365,7 +408,7 @@ export function goJob(ctx: Context, device: Row, body: Data) {
   if (status === 'running' && job.go_source === 'hub') {
     const hold = holdReason(ctx, job);
     if (hold) return deny(hold.reason, hold.release);
-    return { go: true as const, mode: (job.go_mode ?? job.mode) as 'auto' | 'assist', server_time: serverTime };
+    return { go: true as const, mode: (job.go_mode ?? job.mode) as JobMode, server_time: serverTime };
   }
   if (!LIVE_PRE_RUN.includes(status)) return deny('invalid_state', false);
   if (now(ctx) < time(job.not_before) - 60_000) return deny('too_early', false, false);
@@ -408,7 +451,15 @@ function deviceBlocker(value: unknown, fallbackPhase: Blocker['phase']): DeviceB
   const phase = input.phase === 'prepare' || input.phase === 'before_submit' || input.phase === 'after_submit' ? input.phase : fallbackPhase;
   return { code, phase, message: str(input.message)?.slice(0, 500) ?? '', at: isoOrNull(input.at) ?? new Date().toISOString(),
     ...(typeof input.step === 'string' && { step: input.step.slice(0, 120) }), ...(typeof input.url === 'string' && { url: input.url.slice(0, 2048) }),
+    ...(platformText(input.platform_message) && { platform_message: platformText(input.platform_message) }),
     evidence_sha256: shaList(input.evidence_sha256) };
+}
+
+/** E54: the platform's own text a Worker reported: trimmed, control characters removed, at most PLATFORM_MESSAGE_MAX. Untrusted. */
+export function platformText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(/[\u0000-\u001f\u007f\u200b-\u200d\u2028\u2029\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return text ? [...text].slice(0, PLATFORM_MESSAGE_MAX).join('') : undefined;
 }
 
 /** browser_session follows prepare and check_login reports (§3.3, §5.4.3 prepared / prepare_blocked / login_state). */
@@ -475,7 +526,7 @@ function staleOfflineRun(ctx: Context, job: Row, reportedMode: unknown, startedA
   // Only a view the hub computed before the run says what the machine should have run on.
   if (!(time(synced.at) <= time(startedAt))) return false;
   if (synced.hold === true) return true;
-  return (reportedMode === 'auto' || reportedMode === 'assist') && reportedMode !== synced.mode;
+  return (reportedMode === 'auto' || reportedMode === 'assist' || reportedMode === 'draft') && reportedMode !== synced.mode;
 }
 
 /** Transition for one report on a live job (or a fact on any job). Never throws for facts. */
@@ -516,7 +567,7 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
       const stale = go === 'offline' && staleOfflineRun(ctx, job, data.mode, startedAt);
       if ([...LIVE_PRE_RUN, 'releasing', 'running'].includes(status)) {
         setJob(ctx, job, { status: 'running', started_at: job.started_at ?? startedAt, go_source: job.go_source === 'hub' && go === 'hub' ? 'hub' : go,
-          ...(data.mode === 'auto' || data.mode === 'assist' ? { run_mode: data.mode } : {}), blocker: null });
+          ...(data.mode === 'auto' || data.mode === 'assist' || data.mode === 'draft' ? { run_mode: data.mode } : {}), blocker: null });
       } else if (!job.started_at) ctx.update(JOB, job.id, { started_at: startedAt });
       if (stale) {
         addEvent(ctx, job, 'offline_run_used_stale_settings', { synced: job.synced_view ?? null, mode_now: currentMode(ctx, job), hold_now: holdReason(ctx, job)?.reason ?? null });
@@ -567,12 +618,14 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
       const code = typeof data.code === 'string' && /^[a-z0-9_]{1,64}$/.test(data.code) ? data.code : 'platform_error';
       if (job.submitting_at) {
         // A failure after a recorded submitting cannot prove that nothing was posted.
-        setJob(ctx, job, { status: 'outcome_unknown', blocker: fullBlocker(ctx, job, { code: 'platform_error', phase: 'after_submit', message: clip(data.message, 500) ?? '', at: ctx.now }) });
+        setJob(ctx, job, { status: 'outcome_unknown', blocker: fullBlocker(ctx, job, { code: 'platform_error', phase: 'after_submit', message: clip(data.message, 500) ?? '', at: ctx.now,
+          ...(platformText(data.platform_message) && { platform_message: platformText(data.platform_message) }) }) });
         return { code, conservative: 'outcome_unknown' };
       }
       setJob(ctx, job, { status: 'failed', finished_at: ctx.now, failure: { code, message: str(data.message)?.slice(0, 500) ?? null }, ...dryRunSeen(job, data),
         ...(code === 'media_hash_mismatch' || code === 'upload_rejected' || code === 'caption_rejected'
-          ? { blocker: fullBlocker(ctx, job, { code: code as BlockerCode, phase: 'before_submit', message: clip(data.message, 500) ?? '', at: ctx.now, evidence_sha256: shaList(data.evidence_sha256) }) } : {}) });
+          ? { blocker: fullBlocker(ctx, job, { code: code as BlockerCode, phase: 'before_submit', message: clip(data.message, 500) ?? '', at: ctx.now, evidence_sha256: shaList(data.evidence_sha256),
+            ...(platformText(data.platform_message) && { platform_message: platformText(data.platform_message) }) }) } : {}) });
       return { code };
     }
     case 'missed': {
@@ -588,9 +641,27 @@ function applyReport(ctx: Context, job: Row, event: JobReportEvent, data: Data, 
         result: { url: null, external_post_id: null, published_at: null, evidence_sha256: shaList(data.evidence_sha256), late_by_sec: 0, dry_run: true } });
       return { steps: trace.length };
     }
-    case 'outcome_unknown':
-      if (status !== 'outcome_unknown') setJob(ctx, job, { status: 'outcome_unknown', submitting_at: job.submitting_at ?? (started ? ctx.now : null) });
+    case 'outcome_unknown': {
+      // E54: the platform's visible text at that moment is kept with the unknown outcome (it never changes the outcome).
+      const shown = platformText(data.platform_message);
+      if (status !== 'outcome_unknown') setJob(ctx, job, { status: 'outcome_unknown', submitting_at: job.submitting_at ?? (started ? ctx.now : null), ...(shown && { platform_message: shown }) });
+      else if (shown && !job.platform_message) ctx.update(JOB, job.id, { platform_message: shown });
       return { reason: clip(data.reason, 200) ?? null };
+    }
+    case 'draft_saved': {
+      // E54: a platform draft, confirmed by the platform's own signal (fact). Final for SmartSell; the owner posts it there.
+      if (['succeeded', 'draft_saved'].includes(status)) return { applied: false };
+      const hashes = shaList(data.evidence_sha256);
+      const evidence = evidenceFor(ctx, job, hashes);
+      const signal = data.signal === 'drafts_list' ? 'drafts_list' : 'toast';
+      const cover = data.cover === 'set' || data.cover === 'skipped' ? data.cover : 'none';
+      setJob(ctx, job, { status: 'draft_saved', finished_at: ctx.now, blocker: null, submitted_at: job.submitted_at ?? ctx.now,
+        submitting_at: job.submitting_at ?? job.submitted_at ?? ctx.now, started_at: job.started_at ?? workerTimeOr(ctx, workerTime),
+        ...(platformText(data.platform_message) && { platform_message: platformText(data.platform_message) }),
+        result: { url: null, external_post_id: null, published_at: null, evidence_sha256: hashes, evidence_ids: evidence.ids, late_by_sec: lateBy(job, job.started_at),
+          draft: { signal, cover, saved_at: ctx.now } } });
+      return { signal, cover };
+    }
     case 'released':
       if (job.status === 'releasing' || job.revoke || LIVE_PRE_RUN.includes(status) || status === 'running') {
         if (job.submitting_at) return { applied: false };
