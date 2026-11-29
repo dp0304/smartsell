@@ -15,7 +15,11 @@
 - **排程發文**：X 與 TikTok 的影片貼文，到點由帳號綁定的那台電腦在你的 Chrome 裡發出，貼文網址自動讀回來。影片一律走 API 分段上傳，不經過模型。
 - **你決定要不要先看**：每個帳號可選「Agent 說要發就直接發」或「要我在網頁按核准」；代按發布前要你單獨確認風險，否則 Worker 準備好後停在「發布」前等你按。
 - **出事就停、絕不亂補**：沒登入、驗證碼、二次驗證一律停下來通知你（網頁、筆電、手機推播）；結果不明的貼文絕不自動重發，錯過時間也不會在你不知情時補發。
-- **遙控**（每台機器預設關閉）：你開啟並列出允許的網站或 App 後，AI 助手可以在那台電腦的 Chrome 或插著的 Android 手機上看畫面、一步一步操作，例如到電商後台改庫存。
+- **三種發布方式**：Worker 代發、準備好等你自己按，或（TikTok）**存成平台草稿由你自己發**；TikTok 可以指定封面圖，自動裁成直式。被平台擋下時，網頁會附上平台畫面上的原文（「平台顯示：…」）。
+- **成效與留言**：SmartSell 發出的貼文，會在發布後 1 小時到 7 天回頭讀公開數字（觀看、讚、轉發…）；也能讀留言，並在你同意後回覆（預設關閉，有次數上限、每則都有紀錄，遇到風控就整輪停下）。
+- **遙控**（每台機器預設關閉）：你開啟並列出允許的網站或 App 後，AI 助手可以在那台電腦的 Chrome 或插著的 Android 手機上看畫面、一步一步操作，例如到電商後台改庫存；手機裝了 ADBKeyboard 並由你開啟後也能輸入中文。
+- **跨機器的小工具**：把某個帳號的登入從一台電腦複製到另一台（端對端加密、只有你能發起）；每台機器可設一個只給 X、TikTok 用的代理。
+- **上線前的實機檢查**：`pnpm live-check` 在每個帳號自己的機器上試跑一次（從不按「發布」），產生附截圖的報告。
 
 ```
 你的筆電：Codex／Claude Code／WorkBuddy ──MCP──▶ 中樞（家裡常開的電腦，經 Tailscale）
@@ -44,14 +48,15 @@
 2. **配對每台發文的電腦**：從「開始設定 → 下載 SmartSell Worker」下載並安裝，貼上中樞位址、取名（例如 Mac-B），在瀏覽器按「授權並返回桌面程式」。（[手冊第 4 節](docs/user-guide.md#4-每台發文的電腦安裝並配對-worker)）
 3. **用你自己的 Chrome**：在 Worker 按「改用我自己的 Chrome」，照 App 的步驟載入 SmartSell 擴充功能（約 1 分鐘）。（[第 5 節](docs/user-guide.md#5-讓-worker-用你自己的-chrome)）
 4. **新增帳號**：在 Worker 按「新增帳號」，再到網頁的帳號頁完成就緒清單：核准方式、代按發布的風險、TikTok 預設、試跑。（[第 6 節](docs/user-guide.md#6-新增帳號完成就緒清單)）
-5. **連接 AI 助手**：筆電裝同一個 App 選「這台是我的筆電」，或照網頁 Agent 頁的命令加入 Node relay（Codex、Claude Code、WorkBuddy 都可以；從中樞下載 `relay.mjs`，或在 `smartsell-mcp` 發布到 npm 後用 `npx -y smartsell-mcp@latest`）。n8n、Dify、shell 腳本等沒有 MCP 的工具，用同一個套件的 `smartsell` 命令列。（[第 7 節](docs/user-guide.md#7-連接你的-ai-助手)）
+5. **連接 AI 助手**：筆電裝同一個 App 選「這台是我的筆電」，或照網頁 Agent 頁的命令加入 Node relay（Codex、Claude Code、WorkBuddy 都可以；從中樞下載 `relay.mjs`，或在 `smartsell-mcp` 發布到 npm 後用 `npx -y smartsell-mcp@latest`）。WorkBuddy 也可以用上架包裡的連接器（`integrations/workbuddy/`），連接時填中樞網址與權杖。n8n、Dify、shell 腳本等沒有 MCP 的工具，用同一個套件的 `smartsell` 命令列。（[第 7 節](docs/user-guide.md#7-連接你的-ai-助手)）
 6. **直接交代**：「把 ~/Movies/video.mp4 明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok，文案：『新路亞實測』」。它會回報每則的時間、機器、狀態與網址；核准、風險確認、恢復暫停與確認結果留給你在網頁做。（[第 8 節](docs/user-guide.md#8-每天怎麼用)）
 
 ## AI 助手看得到的工具
 
 | 類別 | 工具 |
 |---|---|
-| 發文（11 個） | `smartsell_overview`、`machines_list`、`channels_list`、`channel_check`、`media_upload`、`post_schedule`、`post_update`、`posts_list`、`post_get`、`task_get`、`publishing_pause` |
+| 發文（12 個） | `smartsell_overview`、`machines_list`、`channels_list`、`channel_check`、`media_upload`、`post_schedule`、`post_update`、`posts_list`、`post_get`、`post_metrics`、`task_get`、`publishing_pause` |
+| 留言（2 個） | `comments_list`、`comment_reply`（回覆預設只試跑；要你先開啟回覆並確認風險） |
 | 遙控（3 個，你為某台機器開啟後才能用） | `browser_open`、`browser_act`、`phone_act` |
 
 媒體上傳：經 relay 時由本機的 relay 分段上傳（SHA-256 校驗、可續傳），影片在網址上時也由 relay 在筆電下載後上傳（中樞從不自己抓網址）；用戶端直接以 HTTP 連中樞時，`media_upload` 換一個單次有效的上傳網址，由 AI 助手在本機執行一行 `curl`。不需要修改 `AGENTS.md`；想把規則放進專案時，見 [Agent 工作指南](docs/agent-guide.md)。
