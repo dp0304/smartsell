@@ -5,6 +5,7 @@ import {
   DeviceHttpError, DeviceNetworkError, DeviceProtocolClient, type ChannelSelection, type ChannelRegistration, type DeviceExchange,
 } from '../../../connector/src/device-client.ts';
 import type { ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Request, HeartbeatV2Response, JobReport, RemoteNextRequest, RemoteNextResponse, RemoteResultRequest } from './contracts.ts';
+import type { CommentsNextRequest, CommentsNextResponse, CommentsReport, CommentsReportAnswer } from './contracts.ts';
 import { parseServerTime, type HubClock } from './clock.ts';
 
 export type HubErrorKind =
@@ -70,6 +71,10 @@ export interface HubApi {
   /** E50 remote control: long poll for the next command, then the answer. Optional on test fakes. */
   remoteNext?(body: RemoteNextRequest): Promise<RemoteNextResponse>;
   remoteResult?(body: RemoteResultRequest): Promise<{ accepted: boolean }>;
+  /** E56 comment tasks (comments-agent.ts). Optional on test fakes. */
+  commentsNext?(body: CommentsNextRequest): Promise<CommentsNextResponse>;
+  commentsReport?(body: CommentsReport): Promise<CommentsReportAnswer>;
+  uploadCommentEvidence?(taskId: string, lease: number, bytes: Uint8Array, mime: 'image/jpeg' | 'image/png'): Promise<void>;
 }
 
 export class HubProtocol implements HubApi {
@@ -128,6 +133,16 @@ export class HubProtocol implements HubApi {
   }
   remoteResult(body: RemoteResultRequest) {
     return this.#exchange(() => this.client.remoteResult(body, this.timeouts.request * 3));
+  }
+  commentsNext(body: CommentsNextRequest) {
+    return this.#exchange(() => this.client.commentsNext(body, this.timeouts.request), data => data?.server_time);
+  }
+  commentsReport(body: CommentsReport) {
+    return this.#exchange(() => this.client.commentsReport(body, this.timeouts.request));
+  }
+  async uploadCommentEvidence(taskId: string, lease: number, bytes: Uint8Array, mime: 'image/jpeg' | 'image/png') {
+    if (bytes.byteLength > EVIDENCE_MAX_BYTES) throw new HubError('client', 'Evidence exceeds 4 MiB', null, 'EVIDENCE_TOO_LARGE');
+    await this.#exchange(() => this.client.uploadCommentEvidence(taskId, lease, bytes, mime, this.timeouts.request * 3));
   }
   async registerChannels(selections: ChannelSelection[]) {
     const data = await this.#exchange(() => this.client.registerChannels(selections, this.timeouts.request));

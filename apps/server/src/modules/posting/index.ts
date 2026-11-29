@@ -5,6 +5,7 @@ import { schedulePosts } from './schedule.js';
 import { operationBodySchemas } from './schemas.js';
 import { unblockSubscriber } from './unblock.js';
 import { updatePost } from './update.js';
+import { commentOperations } from './comments-ops.js';
 import { z } from 'zod';
 
 /**
@@ -42,6 +43,8 @@ export const operations: Operation[] = [
     contract: { body: body('hub_publishing_pause'), bodyRequired: true },
     run: (ctx, input) => pausePublishing(ctx, input.body),
   },
+  // E56: comments on published posts (read, reply, owner controls).
+  ...commentOperations,
 ];
 
 export const subscribers = [unblockSubscriber];

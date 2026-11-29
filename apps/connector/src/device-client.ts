@@ -4,6 +4,7 @@ import { PermitError, parseConsumePermitDecision, parseSubmitPermitDecision, typ
 import type { Report } from './workflow.ts';
 import { parseSocialStatusClaim, parseSocialStatusResult, type SocialStatusClaim, type SocialStatusResult } from './social-status.ts';
 import type { ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Request, HeartbeatV2Response, JobReport, RemoteNextRequest, RemoteNextResponse, RemoteResultRequest } from '../../../packages/contracts/src/phase1.ts';
+import type { CommentsNextRequest, CommentsNextResponse, CommentsReport, CommentsReportAnswer } from '../../../packages/contracts/src/comments.ts';
 import { guardSocketTypeOfService } from './socket-guard.ts';
 
 // Every signed hub request goes through global fetch: keep a reset hub connection from crashing the Worker (socket-guard.ts).
@@ -316,7 +317,9 @@ export class SignedDeviceClient implements SubmitPermitClient {
 
 /** Signed actions of the Phase 1 job protocol. Media and evidence embed their scope in the action string. */
 export type DeviceProtocolAction = 'heartbeat' | 'jobs.claim' | 'jobs.report' | 'jobs.go' | 'driver_config.read' | 'channels.register'
-  | `media.read:${string}:${string}:${number}` | `evidence.upload:${string}:${number}` | 'remote.next' | `remote.result:${string}`;
+  | `media.read:${string}:${string}:${number}` | `evidence.upload:${string}:${number}` | 'remote.next' | `remote.result:${string}`
+  // E56: comment tasks.
+  | 'comments.next' | `comments.report:${string}` | `comments.evidence:${string}:${number}`;
 
 /** A non-2xx hub response. `details` carries extra fields of the error envelope (for example `expected` of SEQ_GAP). */
 export class DeviceHttpError extends Error {
@@ -465,6 +468,22 @@ export class DeviceProtocolClient {
   remoteResult(body: RemoteResultRequest, timeoutMs = 30_000) {
     opaqueId(body.command_id, 'command_id');
     return this.#json<{ accepted: boolean }>('POST', '/api/v1/device/remote/result', `remote.result:${body.command_id}`, body, timeoutMs);
+  }
+  /** E56: the next comment task for this machine (a read or a reply run), or null. */
+  commentsNext(body: CommentsNextRequest, timeoutMs = 15_000) {
+    return this.#json<CommentsNextResponse>('POST', '/api/v1/device/comments/next', 'comments.next', body, timeoutMs);
+  }
+  commentsReport(body: CommentsReport, timeoutMs = 15_000) {
+    opaqueId(body.task_id, 'task_id');
+    return this.#json<CommentsReportAnswer>('POST', '/api/v1/device/comments/report', `comments.report:${body.task_id}`, body, timeoutMs);
+  }
+  /** E56: a comment task's screenshot (raw JPEG/PNG with PUT, like §8.13 evidence). */
+  uploadCommentEvidence(taskId: string, lease: number, bytes: Uint8Array, mime: 'image/jpeg' | 'image/png', timeoutMs = 30_000) {
+    opaqueId(taskId, 'task_id');
+    if (!Number.isSafeInteger(lease) || lease < 1) throw new TypeError('Invalid lease');
+    if (bytes.byteLength > 4 * 1024 * 1024) throw new TypeError('Evidence exceeds 4 MiB');
+    return this.#json<unknown>('PUT', `/api/v1/device/comments/evidence/${encodeURIComponent(taskId)}`, `comments.evidence:${taskId}:${lease}`, undefined, timeoutMs,
+      { bytes, headers: { 'content-type': mime, 'x-smartsell-lease': String(lease) } });
   }
   registerChannels(selections: readonly ChannelSelection[], timeoutMs = 10_000) {
     return this.#json<{ registrations: ChannelRegistration[] }>('POST', '/api/v1/device/channels/register', 'channels.register',

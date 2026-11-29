@@ -143,6 +143,9 @@ export const HUMAN_ONLY: ReadonlySet<string> = new Set([
   'hub_channels_bind_machine', 'hub_channels_dry_run', 'hub_machines_update', 'hub_machines_resume', 'hub_machines_retire', 'hub_machines_remote_control',
   'hub_posts_confirm_result', 'hub_posts_mark_not_published', 'hub_posts_retry', 'hub_jobs_resume', 'hub_jobs_force_release',
   'hub_alerts_update_channels', 'hub_alerts_test',
+  // E56: comment replies are public posts; settings, approvals, unknown outcomes and resuming after fail-stop are the owner's.
+  'hub_comments_settings', 'hub_comments_resume_replies', 'hub_comment_replies_approve', 'hub_comment_replies_reject',
+  'hub_comment_replies_confirm_sent', 'hub_comment_replies_mark_not_sent',
 ]);
 /** Endpoints that both release and stop: an Agent may send only the stop (design 4.3: Agent 可以「停」…不能「解除」). */
 export const AGENT_STOP_ONLY: Readonly<Record<string, (body: Data) => boolean>> = {

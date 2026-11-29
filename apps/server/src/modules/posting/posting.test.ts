@@ -118,7 +118,7 @@ function walk(schema: unknown, path: string, visit: (node: Data, path: string) =
 
 test('every hub tool schema is strict all the way down, under 4 KB, without $ref, $defs or \\p{', () => {
   assert.deepEqual(HUB_TOOL_NAMES, ['smartsell_overview', 'machines_list', 'channels_list', 'channel_check', 'media_upload', 'post_schedule',
-    'post_update', 'posts_list', 'post_get', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act']);
+    'post_update', 'posts_list', 'post_get', 'task_get', 'publishing_pause', 'browser_open', 'browser_act', 'phone_act', 'comments_list', 'comment_reply']);
   for (const name of HUB_TOOL_NAMES) {
     const schema = toolInputSchema(name);
     const text = JSON.stringify(schema);
@@ -183,10 +183,13 @@ test('unknown and malformed fields return INVALID_ARGUMENTS with issue paths and
 
 test('operations use their full hub_* names, are Agent-callable writes and sit outside HUMAN_ONLY', async () => {
   const { HUMAN_ONLY, agentCallable } = await import('../../operations.js');
-  assert.deepEqual(operations.map(op => [op.method, op.path, op.name]), [
+  const { commentOperations } = await import('./comments-ops.js');
+  // E56's comment operations have their own test (comments.test.ts); these are the four posting writes.
+  const posting = operations.filter(op => !commentOperations.includes(op));
+  assert.deepEqual(posting.map(op => [op.method, op.path, op.name]), [
     ['POST', '/hub/posts/schedule', 'hub_posts_schedule'], ['POST', '/hub/posts/:id/update', 'hub_posts_update'],
     ['POST', '/hub/channels/:id/check', 'hub_channels_check'], ['POST', '/hub/pause', 'hub_publishing_pause']]);
-  for (const op of operations) {
+  for (const op of posting) {
     assert.ok(!HUMAN_ONLY.has(op.name) && agentCallable({ ...op, module: 'posting' }), op.name);
     assert.ok(op.roles.includes('agent') && !op.roles.includes('viewer'), op.name);
   }
