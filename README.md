@@ -44,7 +44,7 @@
 2. **配對每台發文的電腦**：從「開始設定 → 下載 SmartSell Worker」下載並安裝，貼上中樞位址、取名（例如 Mac-B），在瀏覽器按「授權並返回桌面程式」。（[手冊第 4 節](docs/user-guide.md#4-每台發文的電腦安裝並配對-worker)）
 3. **用你自己的 Chrome**：在 Worker 按「改用我自己的 Chrome」，照 App 的步驟載入 SmartSell 擴充功能（約 1 分鐘）。（[第 5 節](docs/user-guide.md#5-讓-worker-用你自己的-chrome)）
 4. **新增帳號**：在 Worker 按「新增帳號」，再到網頁的帳號頁完成就緒清單：核准方式、代按發布的風險、TikTok 預設、試跑。（[第 6 節](docs/user-guide.md#6-新增帳號完成就緒清單)）
-5. **連接 AI 助手**：筆電裝同一個 App 選「這台是我的筆電」，或照網頁 Agent 頁的命令加入 Node relay（Codex、Claude Code、WorkBuddy 都可以）。（[第 7 節](docs/user-guide.md#7-連接你的-ai-助手)）
+5. **連接 AI 助手**：筆電裝同一個 App 選「這台是我的筆電」，或照網頁 Agent 頁的命令加入 Node relay（Codex、Claude Code、WorkBuddy 都可以；從中樞下載 `relay.mjs`，或在 `smartsell-mcp` 發布到 npm 後用 `npx -y smartsell-mcp@latest`）。n8n、Dify、shell 腳本等沒有 MCP 的工具，用同一個套件的 `smartsell` 命令列。（[第 7 節](docs/user-guide.md#7-連接你的-ai-助手)）
 6. **直接交代**：「把 ~/Movies/video.mp4 明天 9:00 發到 Mac-B 的 X 和 Win-C 的 TikTok，文案：『新路亞實測』」。它會回報每則的時間、機器、狀態與網址；核准、風險確認、恢復暫停與確認結果留給你在網頁做。（[第 8 節](docs/user-guide.md#8-每天怎麼用)）
 
 ## AI 助手看得到的工具
@@ -54,7 +54,7 @@
 | 發文（11 個） | `smartsell_overview`、`machines_list`、`channels_list`、`channel_check`、`media_upload`、`post_schedule`、`post_update`、`posts_list`、`post_get`、`task_get`、`publishing_pause` |
 | 遙控（3 個，你為某台機器開啟後才能用） | `browser_open`、`browser_act`、`phone_act` |
 
-媒體上傳：經 relay 時由本機的 relay 分段上傳（SHA-256 校驗、可續傳）；用戶端直接以 HTTP 連中樞時，`media_upload` 換一個單次有效的上傳網址，由 AI 助手在本機執行一行 `curl`。不需要修改 `AGENTS.md`；想把規則放進專案時，見 [Agent 工作指南](docs/agent-guide.md)。
+媒體上傳：經 relay 時由本機的 relay 分段上傳（SHA-256 校驗、可續傳），影片在網址上時也由 relay 在筆電下載後上傳（中樞從不自己抓網址）；用戶端直接以 HTTP 連中樞時，`media_upload` 換一個單次有效的上傳網址，由 AI 助手在本機執行一行 `curl`。不需要修改 `AGENTS.md`；想把規則放進專案時，見 [Agent 工作指南](docs/agent-guide.md)。
 
 ## 文件
 

@@ -27,6 +27,7 @@ const descriptions: Record<HubToolName, string> = {
   channel_check: "Check a channel's login on its machine. Creates or reuses one login check and waits up to wait_seconds. status: done, pending (read it later with task_get) or machine_offline (runs when the machine is back).",
   media_upload: 'Upload a video or image and get a media_id for post_schedule; the file never passes through you. Relay form {path}: the SmartSell relay on this computer streams it (resumable, SHA-256 checked). '
     + `Direct form {filename, bytes, sha256} when your client reaches the hub without the relay: run the returned upload.command (one curl PUT) on this computer with <path> replaced by the absolute path inside its single quotes, writing any ' in the path as '\\'' (PowerShell: ''), then call media_upload again with the same values to read the status. `
+    + 'URL form {url}: the relay downloads an http(s) link on this computer, then uploads it; while "downloading" call again with the same url. The hub never fetches links: without the relay (RELAY_REQUIRED) download the file yourself, then use the direct form. '
     + '"uploading" and "processing" can be scheduled.',
   post_schedule: "Schedule one post to one or more channels in ONE call. Times are local wall-clock in `timezone` (default: the workspace time zone). Each channel gets its own post_id. Never invent captions. "
     + 'If the owner gave no caption or hashtags, ask once whether to post without text; send no_caption: true only after the owner said so. '
@@ -95,11 +96,17 @@ export function captionDecisionRequired() {
     });
 }
 
-export function relayRequired(origin: string) {
+export function relayRequired(origin: string, field: 'path' | 'url' = 'path') {
   const hub = origin.replace(/\/+$/, '');
+  // E52: the hub sits on the owner's tailnet, so it never downloads a link itself (that would be SSRF); only the relay does.
+  const start = field === 'url'
+    ? 'This client reached the hub directly, and the hub never downloads links (url needs the SmartSell relay on this computer). Download the file on this computer yourself (curl -fL -o <file> <url>), then use the direct form: compute'
+    : 'This client reached the hub directly, so the hub cannot read path. Use the direct form instead: compute';
   return new Problem(422, 'RELAY_REQUIRED',
-    'This client reached the hub directly, so the hub cannot read path. Use the direct form instead: compute the file size and SHA-256 on this computer (shasum -a 256 <file>, or certutil -hashfile <file> SHA256 on Windows), call media_upload with {filename, bytes, sha256}, and run the returned upload.command. Or ask the owner to connect this client through the relay (details.install). Never read or base64 the file into the conversation.', {
-      owner_message: '這個用戶端直接連到中樞，中樞讀不到你電腦上的檔案。Agent 會改用直傳：在本機算好檔案大小與 SHA-256，再用一行 curl 把檔案傳到中樞。若想要可續傳的大檔上傳，請在筆電的 SmartSell App 按「連接 Codex／Claude Code」，或依 install 的步驟安裝 relay。',
+    `${start} the file size and SHA-256 on this computer (shasum -a 256 <file>, or certutil -hashfile <file> SHA256 on Windows), call media_upload with {filename, bytes, sha256}, and run the returned upload.command. Or ask the owner to connect this client through the relay (details.install). Never read or base64 the file into the conversation.`, {
+      owner_message: field === 'url'
+        ? '這個用戶端直接連到中樞，而中樞不會自己下載連結（url 要經過筆電上的 SmartSell relay）。Agent 會改成先在本機下載檔案，再用直傳上傳。若要讓 relay 代為下載，請在筆電的 SmartSell App 按「連接 Codex／Claude Code」，或依 install 的步驟安裝 relay。'
+        : '這個用戶端直接連到中樞，中樞讀不到你電腦上的檔案。Agent 會改用直傳：在本機算好檔案大小與 SHA-256，再用一行 curl 把檔案傳到中樞。若想要可續傳的大檔上傳，請在筆電的 SmartSell App 按「連接 Codex／Claude Code」，或依 install 的步驟安裝 relay。',
       install: {
         download: `curl -fsSL ${hub}/agent/relay.mjs -o ~/.smartsell/relay.mjs`,
         codex: `codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub ${hub} --token-file ~/.smartsell/token`,
@@ -191,6 +198,7 @@ export function createHubTools(deps: HubToolDeps) {
         });
         case 'task_get': return deps.read(principal, ctx => taskDetail(ctx, String(args.task_id)));
         case 'media_upload': {
+          if (args.url !== undefined) throw relayRequired(deps.origin, 'url');
           if (args.path !== undefined || !deps.directUpload) throw relayRequired(deps.origin);
           const { wait_seconds: _wait, ...input } = args;
           return deps.directUpload(principal, input);

@@ -165,7 +165,9 @@ App 也會顯示所有機器的通知，並在 AI 助手結束後接手還沒傳
 
 ### 方式二：Node relay（Windows 筆電、WorkBuddy，或不想裝 App）
 
-在網頁 **Agent** 頁的「方式二」按 **建立連線並下載權杖檔**，然後照頁面上的命令做。頁面已經填好你的中樞位址，按「複製」即可：
+在網頁 **Agent** 頁的「方式二」按 **建立連線並下載權杖檔**，然後照頁面上的命令做。頁面已經填好你的中樞位址，按「複製」即可。relay 有兩種取得方式，用起來一樣：
+
+**從中樞下載 relay（現在的做法）：**
 
 ```bash
 mkdir -p ~/.smartsell && curl -fsSL https://<中樞>/agent/relay.mjs -o ~/.smartsell/relay.mjs
@@ -174,13 +176,39 @@ codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub https://<中樞> --
 # Claude Code：claude mcp add --scope user smartsell -- node ~/.smartsell/relay.mjs --hub https://<中樞> --token-file ~/.smartsell/token
 ```
 
-**WorkBuddy**：在「聯結器 → 自定義聯結器 → 新增 MCP」加入一個 stdio 項目，`command` 為 `node`，`args` 照 Agent 頁顯示的 JSON 填（把「你的使用者名稱」換成你的家目錄），儲存後按「信任」。
+**從 npm 執行（`smartsell-mcp` 發布到 npm 之後）：**不用下載 relay，AI 助手每次用 `npx` 啟動最新版。發布之後 Agent 頁會自動改顯示這個形式：
+
+```bash
+mkdir -p ~/.smartsell && mv ~/Downloads/token ~/.smartsell/token && chmod 600 ~/.smartsell/token
+codex mcp add smartsell -- npx -y smartsell-mcp@latest --hub https://<中樞> --token-file ~/.smartsell/token
+# Claude Code：claude mcp add --scope user smartsell -- npx -y smartsell-mcp@latest --hub https://<中樞> --token-file ~/.smartsell/token
+```
+
+Windows 上 `npx` 要經過 `cmd /c`：把 `npx -y …` 換成 `cmd /c npx -y …`（Agent 頁的 Windows 分頁已經寫好）。
+
+**WorkBuddy**：在「聯結器 → 自定義聯結器 → 新增 MCP」加入一個 stdio 項目，`command` 與 `args` 照 Agent 頁顯示的 JSON 填（下載形式是 `node`，npm 形式是 `npx`，Windows 的 npm 形式是 `cmd`；把「你的使用者名稱」換成你的家目錄），儲存後按「信任」。
 
 ![Agent 頁](images/web-agent.png)
 
 ### 確認連上
 
 **完整重開** AI 助手，請它「呼叫一次 SmartSell 的 smartsell_overview」。回到網頁，開始設定的最後一步會顯示「已有 Agent 透過 MCP 呼叫過 SmartSell。」，Agent 頁的活動紀錄也會出現它做的事。
+
+### 沒有 MCP 的工具：`smartsell` 命令列（n8n、Dify、腳本）
+
+n8n 的 Execute Command、shell 腳本這類不能接 MCP 的工具，用 `smartsell` 命令列做同樣的事。它和 relay 用同一個中樞位址與權杖檔（也可以用環境變數 `SMARTSELL_HUB`、`SMARTSELL_TOKEN_FILE`），呼叫的是同一組工具，規則也一樣：
+
+```bash
+export SMARTSELL_HUB=https://<中樞> SMARTSELL_TOKEN_FILE=~/.smartsell/token
+smartsell overview --json                                  # 機器、帳號（channel_id）、時區
+smartsell upload ~/Movies/lure.mp4 --json                  # 也可以是 http(s) 連結；等到 ready 才結束
+smartsell schedule --media <media_id> --channel <channel_id> --when '2026-12-01 09:00' --caption '新路亞實測 🎣' --tags fishing,lure --json
+```
+
+- 取得方式：`smartsell-mcp` 發布到 npm 之後用 `npx -y -p smartsell-mcp@latest smartsell …`（或 `npm i -g smartsell-mcp`）；在那之前，用中樞原始碼資料夾裡建好的 `packages/agent-relay/dist/smartsell.mjs`（`node smartsell.mjs …`，`pnpm hub:init` 與 `hub:update` 會一併建置）。
+- `schedule` 一定要有你給的文案，或明確加上 `--no-caption`（不帶文字發出）；它不會替你補文案。
+- `--json` 在 stdout 印一個固定格式的 JSON，訊息在 stderr。結束碼：0 成功、1 意外錯誤、2 參數錯誤、3 中樞拒絕（看 `error.code`）、4 需要你處理（等核准、要你按發布、結果不明、要重新登入）。
+- 每個指令都有 `--help`；完整說明見 [packages/agent-relay/npm/README.md](../packages/agent-relay/npm/README.md)。
 
 ## 8. 每天怎麼用
 
@@ -194,6 +222,8 @@ codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub https://<中樞> --
 - 「先暫停 Win-C 的所有發文。」
 
 AI 助手會回報每則貼文的當地時間、機器、狀態，發出後附上網址。你沒給文案時，它會先問你要不要不帶文字直接發。影片一律走 API 上傳（分段、校驗、可續傳），不會經過模型。
+
+影片在網路上時，直接給連結也可以（「把 https://…/lure.mp4 明天 9 點發到 X」）：筆電上的 relay 先下載，再照同樣的方式上傳。中樞不會自己去抓網址。連結必須能直接下載到影片或圖片本身；回傳登入頁或錯誤頁時，AI 助手會告訴你。
 
 ### 8.2 今日頁：今天要你處理什麼
 

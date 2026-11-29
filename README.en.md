@@ -44,12 +44,12 @@ The step-by-step manual with screenshots is [docs/user-guide.md](docs/user-guide
 2. **Pair each posting machine**: download the Worker from the setup wizard, install it, paste the hub address, name the machine (e.g. Mac-B) and authorize it in the browser. The installers are not code-signed yet.
 3. **Use your own Chrome**: click "use my own Chrome" in the Worker and load the SmartSell extension as the App shows (about a minute). See [the Worker README](apps/connector-desktop/README.md).
 4. **Add accounts** in the Worker (X or TikTok), then finish each account's checklist in the web app: approval mode, the click-Post risk confirmation, TikTok defaults, a dry run.
-5. **Connect your AI assistant**: the laptop mode of the same App, or the Node relay commands on the web app's Agent page (Codex, Claude Code and WorkBuddy all work).
+5. **Connect your AI assistant**: the laptop mode of the same App, or the Node relay commands on the web app's Agent page (Codex, Claude Code and WorkBuddy all work; download `relay.mjs` from your hub, or, once `smartsell-mcp` is on npm, run `npx -y smartsell-mcp@latest`). Tools without MCP (n8n, Dify, shell scripts) use the `smartsell` command line from the same package ([packages/agent-relay/npm/README.md](packages/agent-relay/npm/README.md)).
 6. **Ask** it to post: "post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C". It reports each post's local time, machine, status and URL; approvals, risk confirmations, resuming and confirming results stay with you in the web app.
 
 ## Tools the assistant sees
 
-11 posting tools (`smartsell_overview`, `machines_list`, `channels_list`, `channel_check`, `media_upload`, `post_schedule`, `post_update`, `posts_list`, `post_get`, `task_get`, `publishing_pause`) and 3 remote-control tools (`browser_open`, `browser_act`, `phone_act`) that work only on a machine where you turned remote control on. Through the relay, media is uploaded in SHA-256-checked, resumable chunks; a client that talks HTTP to the hub directly gets a single-use upload URL from `media_upload` and runs one `curl`.
+11 posting tools (`smartsell_overview`, `machines_list`, `channels_list`, `channel_check`, `media_upload`, `post_schedule`, `post_update`, `posts_list`, `post_get`, `task_get`, `publishing_pause`) and 3 remote-control tools (`browser_open`, `browser_act`, `phone_act`) that work only on a machine where you turned remote control on. Through the relay, media is uploaded in SHA-256-checked, resumable chunks, and a video on the web can be given as a link that the relay downloads on the laptop (the hub never fetches links); a client that talks HTTP to the hub directly gets a single-use upload URL from `media_upload` and runs one `curl`.
 
 ## Documentation (Traditional Chinese)
 

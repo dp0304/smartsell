@@ -1,8 +1,12 @@
 export { runRelay, type RunRelayOptions } from './relay.ts';
-export { relayMain, loadRelaySettings, parseRelayArgs, type RelayMainOptions, type RelaySettings } from './cli.ts';
+export { relayMain, loadRelaySettings, parseRelayArgs, parseByteSize, ENV_HUB, ENV_TOKEN_FILE, type RelayMainOptions, type RelaySettings } from './cli.ts';
 export { continueUpload, driveUpload, type ContinueUploadOptions, type RunOutcome } from './continue-upload.ts';
 export { createHandoffClient, createHandoffServer, handoffSocketPath, isHandoffMessage, type HandoffClient, type HandoffMessage, type HandoffReply } from './handoff.ts';
-export { createMediaUploadHandler, parseMediaUploadArgs, type MediaUploadOutput } from './media-upload.ts';
+export { createMediaUploadHandler, parseMediaUploadArgs, RELAY_FIELDS, type MediaUploadOutput, type MediaDownloadingOutput } from './media-upload.ts';
+export { downloadUrl, pruneStaleDownloads, urlProblem, URL_TEMP_PREFIX, DEFAULT_URL_MAX_BYTES, DEFAULT_URL_TIMEOUT_MS, MAX_URL_REDIRECTS, type UrlLimits, type DownloadedFile } from './url-download.ts';
+export { smartsellMain, parseCliArgs, EXIT, type CliOutput, type NeedsOwner, type SmartsellMainOptions } from './smartsell-cli.ts';
+export { connectHub, McpCallError, type HubClient, type ToolCallResult } from './mcp-client.ts';
+export { RELAY_NPM_PACKAGE, RELAY_NPM_PUBLISHED, RELAY_NPX_ARGS } from './npm-package.ts';
 export { resolveMediaPath, deniedPath, PATH_NOT_ABSOLUTE_MESSAGE } from './paths.ts';
 export { detectType, detectFileType } from './media-type.ts';
 export { createHubConnection, validateHubOrigin, RelayError } from './hub-connection.ts';

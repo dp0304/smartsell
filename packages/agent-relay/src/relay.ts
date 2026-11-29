@@ -7,6 +7,7 @@ import { envelope, parseJson, readLines, type RpcId, type RpcMessage } from './j
 import { createMediaUploadHandler } from './media-upload.ts';
 import type { PathPolicy } from './paths.ts';
 import type { UploadTuning } from './uploader.ts';
+import type { UrlLimits } from './url-download.ts';
 
 export interface RunRelayOptions {
   hubOrigin: string; token: string; stdin: Readable; stdout: Writable; stderr: Writable;
@@ -20,15 +21,19 @@ export interface RunRelayOptions {
   pollMs?: number;
   /** Keep running after stdin closes until background uploads settle (default true). */
   waitForUploads?: boolean;
+  /** media_upload {url} (E52): download limits (--url-max-bytes, --url-timeout), temp directory and the download fetch (test seams). */
+  urlLimits?: Partial<UrlLimits>;
+  tempDir?: string;
+  downloadFetch?: typeof fetch;
 }
 
 const FORWARD_CONCURRENCY = 4;
 
-/** media_upload's direct form: no path, but a filename/bytes/sha256 the hub turns into a one-use upload link (E47). */
+/** media_upload's direct form: no path or url, but a filename/bytes/sha256 the hub turns into a one-use upload link (E47). */
 function directForm(args: unknown) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return false;
   const value = args as Record<string, unknown>;
-  return value.path === undefined && (value.filename !== undefined || value.sha256 !== undefined || value.bytes !== undefined);
+  return value.path === undefined && value.url === undefined && (value.filename !== undefined || value.sha256 !== undefined || value.bytes !== undefined);
 }
 
 /**
@@ -44,6 +49,7 @@ export async function runRelay(options: RunRelayOptions): Promise<void> {
   const log = (line: string) => { stderr.write(`${line}\n`); };
   const policy: PathPolicy = { homeDir: options.homeDir ?? homedir(), platform: options.platform, denyDirs: options.dataDir ? [options.dataDir] : [] };
   const uploads = createMediaUploadHandler({ api, policy, handoff: options.handoff, tuning: options.tuning, pollMs: options.pollMs, log,
+    urlLimits: options.urlLimits, tempDir: options.tempDir, fetch: options.downloadFetch,
     onBackground: work => { background.add(work); void work.finally(() => background.delete(work)); } });
   stdout.on('error', () => undefined);
   const emit = (message: RpcMessage) => { stdout.write(`${JSON.stringify(message)}\n`); };
@@ -90,7 +96,7 @@ export async function runRelay(options: RunRelayOptions): Promise<void> {
       if (line === null) break;
       continue;
     }
-    // The relay uploads only the {path} form; the direct form {filename, bytes, sha256} (E47) goes to the hub like any other call.
+    // The relay uploads the {path} and {url} forms; the direct form {filename, bytes, sha256} (E47) goes to the hub like any other call.
     if (message.method === 'tools/call' && (message.params as { name?: unknown } | undefined)?.name === 'media_upload' && message.id !== undefined
       && !directForm((message.params as { arguments?: unknown }).arguments)) {
       track(mediaUpload(message));
@@ -115,4 +121,6 @@ export async function runRelay(options: RunRelayOptions): Promise<void> {
     // stdin closed: the client is done, but an upload may still be finishing (Node relay without the App, §6.3 step 9).
     while (background.size) await Promise.allSettled([...background]);
   }
+  // Downloads nobody waits for any more stop here, and their temp files go (E52).
+  uploads.dispose();
 }

@@ -97,8 +97,8 @@ test('the type comes from the first bytes, not the extension', async t => {
   assert.deepEqual(JSON.parse(image.content[0].text), image.structuredContent);
   // Strict arguments (§7.2.5, additionalProperties false) and wait_seconds bounds.
   const unknown = await handler.handle({ path: '/x/y.mp4', file: 'z' }, call);
-  assert.deepEqual(unknown.structuredContent, { error: { code: 'INVALID_ARGUMENTS', message: "media_upload has an unknown field 'file'. Allowed: path, title, wait_seconds.",
-    issues: [{ path: 'file', code: 'unrecognized_keys', allowed: ['path', 'title', 'wait_seconds'] }] } });
+  assert.deepEqual(unknown.structuredContent, { error: { code: 'INVALID_ARGUMENTS', message: "media_upload has an unknown field 'file'. Allowed: path, url, title, wait_seconds.",
+    issues: [{ path: 'file', code: 'unrecognized_keys', allowed: ['path', 'url', 'title', 'wait_seconds'] }] } });
   assert.equal(((await handler.handle({ path: '/x/y.mp4', wait_seconds: 51 }, call)).structuredContent.error as { code: string }).code, 'INVALID_ARGUMENTS');
   assert.equal(((await handler.handle({}, call)).structuredContent.error as { code: string }).code, 'INVALID_ARGUMENTS');
   const relative = await handler.handle({ path: 'video.mp4' }, call);

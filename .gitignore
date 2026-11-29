@@ -15,3 +15,6 @@ live-check/
 .env.*
 !.env.example
 .DS_Store
+
+# smartsell-mcp: LICENSE.md is copied from the repository root by `node packages/agent-relay/scripts/build.mjs --npm` (E52).
+packages/agent-relay/npm/LICENSE.md

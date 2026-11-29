@@ -47,8 +47,11 @@ export const toolSchemas = {
   channel_check: z.object({ channel_id: uuid(), wait_seconds: z.number().int().min(0).max(40).default(30) }).strict(),
   // Two forms (E47): {path} when the SmartSell relay runs this client (the relay uploads), or {filename, bytes, sha256} for a
   // client that reaches the hub directly: the result's upload.command is one curl PUT that the agent runs on its computer.
+  // E52: {url} is a relay form too: the relay downloads the link on the laptop. The hub never fetches links (SSRF on the tailnet).
   media_upload: z.object({
     path: z.string().min(2).max(4096).describe('Relay form: absolute path (or ~/…) of the file on THIS computer. The relay reads and uploads it; never read or base64 the file yourself.').optional(),
+    url: z.string().max(4096).regex(/^https?:\/\/\S+$/i, { error: 'must be an http:// or https:// link' })
+      .describe('Relay form: an http(s) link to the video or image. The relay downloads it on THIS computer, then uploads it. The hub never fetches links.').optional(),
     filename: z.string().min(1).max(255).describe('Direct form: the file name, e.g. video.mp4.').optional(),
     bytes: z.number().int().min(1).describe('Direct form: file size in bytes.').optional(),
     sha256: z.string().regex(/^[a-f0-9]{64}$/, { error: 'must be 64 lowercase hex characters' }).describe('Direct form: SHA-256 of the file (shasum -a 256, or certutil -hashfile <file> SHA256).').optional(),
@@ -280,8 +283,10 @@ function crossFieldIssues(tool: HubToolName, value: Data): ArgumentIssue[] {
   }
   if (tool === 'media_upload') {
     const direct = ['filename', 'bytes', 'sha256', 'mime'].filter(field => value[field] !== undefined);
-    if (value.path !== undefined) {
-      for (const field of direct) forbid(field, 'with path (the relay form); send either path or filename, bytes and sha256');
+    if (value.path !== undefined && value.url !== undefined) forbid('url', 'together with path; send one of them');
+    if (value.path !== undefined || value.url !== undefined) {
+      const form = value.path !== undefined ? 'path' : 'url';
+      for (const field of direct) forbid(field, `with ${form} (the relay form); send either ${form} or filename, bytes and sha256`);
     } else {
       need('filename', 'for the direct form (or send path through the SmartSell relay)');
       need('bytes', 'for the direct form');
