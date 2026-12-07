@@ -144,7 +144,7 @@ function Compliance({ idea }: { idea: IdeaDetailView }) {
     {compliance.flags.length ? <ul className="idea-list">{compliance.flags.map(flag => <li key={flag.id}>
       <header><Badge tone="warning">{flag.market}</Badge><strong>{flag.regime}</strong></header>
       <p>{lang === 'zh' ? flag.check_zh : flag.check_en}</p>
-      {flag.matched && <small className="muted">{fill(l(ideas.matched), { text: flag.matched })}</small>}
+      {flag.matched && <small className="muted">{fill(l(ideas.matched), { text: flag.matched })}{flag.in_listing && flag.regime !== 'listing text' && ` ${l(ideas.alsoInListing)}`}</small>}
     </li>)}</ul> : <p className="muted">{l(ideas.noFlags)}</p>}
     {compliance.notes && <p className="muted">{compliance.notes}</p>}
   </Section>;

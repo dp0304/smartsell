@@ -184,7 +184,7 @@ export function saveDocument(ctx: Context, id: string, body: unknown) {
     doc_version: previous.length + 1, status: 'draft', authorship: authorship(ctx), spec_version: Number(obj(idea.spec).version) || null, sent_at: null, sent_via: null });
   ctx.update(IDEA, idea.id, {});
   ctx.emit('ideas.updated', { idea_id: idea.id, document_id: row.id });
-  const claimFlags = args.kind === 'listing' ? ideaFlags(ctx, ctx.get(IDEA, idea.id)).filter(flag => flag.regime === 'listing text') : [];
+  const claimFlags = args.kind === 'listing' ? ideaFlags(ctx, ctx.get(IDEA, idea.id)).filter(flag => flag.in_listing === true) : [];
   return saved(ctx, ctx.get(IDEA, idea.id), { document: { document_id: row.id, kind: args.kind, version: row.doc_version, status: 'draft', role: DOCUMENTS[args.kind].role },
     ...(args.kind === 'supplier_enquiry' && { note: 'Not sent. The owner reads this enquiry in the web app, sends it themselves and marks it sent.' }),
     ...(claimFlags.length && { listing_flags: claimFlags.map(flag => ({ matched: flag.matched, check: flag.check_en })) }) });

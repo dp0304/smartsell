@@ -35,7 +35,7 @@ export interface IdeaStepView {
 export interface EvidenceView { ref: string; kind: string; title: string; finding: string; url: string | null; observed_on: string | null; added_at: string }
 export interface DimensionView { score: number; given: number | null; source: 'given' | 'default'; supported: boolean; evidence_refs: string[]; note: string | null }
 export interface ScoreView { score: number; dimensions: Record<string, DimensionView>; weights: Record<string, number>; evidence_level: string; defaults: string[]; unsupported: string[] }
-export interface FlagView { id: string; market: string; trait: string; regime: string; check_zh: string; check_en: string; matched?: string }
+export interface FlagView { id: string; market: string; trait: string; regime: string; check_zh: string; check_en: string; matched?: string; in_listing?: boolean }
 export interface EconomicsView {
   currency: string; target_price: number; basis: 'estimate' | 'quote' | 'incomplete'; gross_margin: number | null; clears_rule: boolean | null; margin_rule: number;
   unit_cost?: number; landed_cost?: number; selling_costs?: number; gross_profit?: number; max_unit_cost_for_rule?: number;

@@ -290,3 +290,13 @@ test('E60 board and detail: a suggested idea is labelled and says it waits for t
   assert.doesNotMatch(visible(await render('detail', detail({ suggested: true, awaiting_pick: false }))), /它才會繼續做後面的步驟/);
   assert.match(visible(await render('detail', detail(waiting), { lang: 'en' })), /Suggested by AI .*Your assistant suggested this idea\. Add it to the shortlist/);
 });
+
+test('E61 detail: a phrase in both the claims and the listing is one flag that says the listing uses it too', async () => {
+  const flag = { id: 'claim-safety', market: 'all', trait: 'claim', regime: 'marketing claim', check_zh: '這類宣稱要有測試報告。', check_en: 'Such claims need a test report.', matched: '食品級' };
+  const withListing = detail();
+  withListing.compliance = { ...withListing.compliance, flags: [{ ...flag, in_listing: true }, { ...flag, id: 'claim-eco', regime: 'listing text', matched: '環保', in_listing: true }] };
+  const text = visible(await render('detail', withListing));
+  assert.match(text, /出現在：「食品級」 商品文案的草稿裡也有這個說法。/);
+  assert.match(text, /出現在：「環保」(?! 商品文案的草稿裡也有)/, 'a listing-only phrase needs no extra note');
+  assert.equal(text.match(/出現在：「食品級」/g)?.length, 1);
+});

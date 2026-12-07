@@ -373,3 +373,20 @@ test('E60 at most 10 suggestions wait for the owner; an idea the owner gave is n
   decide(f.ctx, ids[1]!, { decision: 'archive' });
   assert.equal(code(() => startIdea(agent, { idea: 'Room after archiving one', suggested: true })), 'NO_ERROR');
 });
+
+// ---------- E61: one flag per risky phrase ----------
+
+test('E61 a phrase flagged among the claims is not listed again for the listing; a phrase only the listing uses still is', () => {
+  const flags = complianceFlags([], [], [{ source: 'claim', text: 'Food-grade 304 steel' }, { source: 'claim', text: 'Reusable' },
+    { source: 'listing', text: 'Food-grade steel mesh. Eco-friendly, no paper filters.' }]);
+  assert.deepEqual(flags.map(flag => [flag.matched, flag.regime, flag.in_listing ?? false]), [['Food-grade', 'marketing claim', true], ['Eco-friendly', 'listing text', true]]);
+  assert.deepEqual(complianceFlags([], [], [{ source: 'claim', text: 'Food-grade' }]).map(flag => flag.in_listing), [undefined], 'not in a listing: not marked');
+
+  // Saving the listing still tells the Agent every risky phrase it wrote, including the one already among the claims.
+  const { f, agent, id } = world();
+  saveDefinition(agent, id, { compliance: { traits: [], claims: ['Food-grade ceramic'] } });
+  const saved = saveDocument(agent, id, { kind: 'listing', title: 'Cat fountain', markdown: 'Food-grade ceramic bowl, eco-friendly glaze.' }) as Data;
+  assert.deepEqual((saved.listing_flags as Data[]).map(flag => flag.matched), ['Food-grade', 'eco-friendly']);
+  const claimFlags = ideaDetail(f.ctx, id).compliance.flags.filter(flag => flag.trait === 'claim');
+  assert.deepEqual(claimFlags.map(flag => [flag.matched, flag.regime, flag.in_listing ?? false]), [['Food-grade', 'marketing claim', true], ['eco-friendly', 'listing text', true]]);
+});

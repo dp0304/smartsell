@@ -135,6 +135,7 @@ export const ideas = {
   traits: ['產品特性', 'Traits'] as T,
   claims: ['文案會寫的宣稱', 'Claims the listing would make'] as T,
   matched: ['出現在：「{text}」', 'Raised by: "{text}"'] as T,
+  alsoInListing: ['商品文案的草稿裡也有這個說法。', 'The listing draft uses it too.'] as T,
   noRules: ['這些市場沒有規則資料：{markets}', 'No rules data for these markets: {markets}'] as T,
 
   economics: ['成本與毛利', 'Unit economics'] as T,

@@ -12,6 +12,8 @@ export interface ComplianceFlag {
   id: string; market: string; trait: ComplianceTrait | 'general' | 'claim'; regime: string;
   /** What to look into, in the owner's language (繁體中文) and for the Agent (English). */
   check_zh: string; check_en: string;
+  /** Claim flags only: the phrase is in the listing draft (also true when it was first found among the claims). */
+  in_listing?: boolean;
   /** The claim text that raised it (claim flags only). */
   matched?: string;
 }
@@ -108,16 +110,20 @@ export function complianceFlags(traits: readonly ComplianceTrait[], markets: rea
       flags.push({ id: `${market}:${trait}:${index}`, market, trait, regime, check_zh: zh, check_en: en });
     });
   }
-  // One flag per kind of phrase and source, so a long listing does not repeat the same warning.
-  const seen = new Set<string>();
+  // One flag per kind of phrase: a phrase flagged among the claims is not listed again for the listing (E61), it is
+  // only marked as being in the listing too. A phrase the listing uses on its own is a 'listing text' flag.
+  const seen = new Map<string, ComplianceFlag>();
   for (const claim of claims) {
     for (const [id, pattern, zh, en] of CLAIM_PATTERNS) {
       const match = pattern.exec(claim.text);
-      const key = `${id}:${claim.source}:${match?.[0].toLowerCase()}`;
-      if (!match || seen.has(key)) continue;
-      seen.add(key);
-      flags.push({ id: `claim:${id}:${flags.length}`, market: 'all', trait: 'claim', regime: claim.source === 'listing' ? 'listing text' : 'marketing claim',
-        check_zh: zh, check_en: en, matched: match[0] });
+      if (!match) continue;
+      const key = `${id}:${match[0].toLowerCase()}`;
+      const earlier = seen.get(key);
+      if (earlier) { if (claim.source === 'listing') earlier.in_listing = true; continue; }
+      const flag: ComplianceFlag = { id: `claim:${id}:${flags.length}`, market: 'all', trait: 'claim', regime: claim.source === 'listing' ? 'listing text' : 'marketing claim',
+        check_zh: zh, check_en: en, matched: match[0], ...(claim.source === 'listing' && { in_listing: true }) };
+      seen.set(key, flag);
+      flags.push(flag);
     }
   }
   return flags;

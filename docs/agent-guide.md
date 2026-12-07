@@ -87,7 +87,7 @@
 | `sourcing` 找工廠與詢價 | 採購經理 | `idea_sourcing`、`idea_document {kind: "supplier_enquiry"}` | 加候選供應商（寫下你查過什麼）。詢價信是草稿：**你不寄，主人自己寄**。主人把回覆交給你後，記成報價 `source: "owner_forwarded"`；公開頁面上的價格是 `public_listing`，不能當正式報價。 |
 | `demand` 需求驗證 | 行銷、需求分析師 | `idea_demand_test` | 測試貼文與主人一起寫，用 `post_schedule` 排（照主人的核准規則），再把 `post_ids` 與**看結果前**講好的門檻連上來。之後用 `post_metrics`、`comments_list` 讀數字，把說想買的留言用 `intent_comments` 標記。 |
 
-- 文件用 `idea_document {idea_id, kind, title, markdown}`：`spec_pack` 規格包、`listing` 商品文案（只用合規那一步列過的宣稱；中樞會掃有風險的用語）、`supplier_enquiry` 詢價信（要帶 `supplier_id`，而且要先有規格，否則 `SPEC_REQUIRED`）、`compliance_memo` 合規備忘、`decision_brief` 決策簡報（分數與證據量、毛利對門檻、報價、還沒處理的合規提示、需求驗證結論、還不知道的事）。每次呼叫存一個新版本。
+- 文件用 `idea_document {idea_id, kind, title, markdown}`：`spec_pack` 規格包、`listing` 商品文案（只用合規那一步列過的宣稱；中樞會掃有風險的用語，結果在回應的 `listing_flags`。同一個用語在宣稱裡已經提示過時不會再多一筆，只會標 `in_listing: true`）、`supplier_enquiry` 詢價信（要帶 `supplier_id`，而且要先有規格，否則 `SPEC_REQUIRED`）、`compliance_memo` 合規備忘、`decision_brief` 決策簡報（分數與證據量、毛利對門檻、報價、還沒處理的合規提示、需求驗證結論、還不知道的事）。每次呼叫存一個新版本。
 - 需求驗證的結論由中樞算：`wanted`、`not_wanted`、`cannot_tell`、`no_test`。**`cannot_tell` 就照實說「還看不出來」**，連同 `reasons`（看到的人不夠、數字還沒讀到、測試還沒結束…）；不要自己下結論，也不要為了得到結論去改門檻（看過結果再改會被標記 `thresholds_changed_after_results`）。
 - 向主人回報時：分數連同 `evidence_level` 一起說；毛利說明是估算還是依報價、有沒有過門檻、哪些成本沒算進去；合規提示附上「這不是法律意見」；最後給 `web_url`，請主人到網頁核准或決定。
 - 常見錯誤碼：`IDEA_CLOSED`（主人已做決定或封存，只有主人能重新開啟）、`IDEA_NOT_SHORTLISTED`（你提議的點子主人還沒入選，只能補證據與評分）、`IDEA_SUGGESTION_LIMIT`（還沒挑的提議已經 10 個）、`HUMAN_REQUIRED`（限主人）、`SPEC_REQUIRED`（先寫規格再寫詢價信）、`QUOTE_REQUIRED`（選供應商要先有正式報價；這是主人的動作）、`POST_NOT_FOUND`／`INVALID_ARGUMENTS`（照訊息修正）。
