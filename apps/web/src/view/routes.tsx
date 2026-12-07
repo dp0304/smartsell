@@ -28,6 +28,8 @@ import { MachinePage, MachinesPage } from './pages/MachinesPage';
 import { ChannelsPage } from './pages/ChannelsPage';
 import { ChannelPage } from './pages/ChannelPage';
 import { PostPage } from './pages/PostPage';
+import { IdeasPage } from './pages/IdeasPage';
+import { IdeaPage } from './pages/IdeaPage';
 import { NotificationSettingsPage, NotificationsPage } from './pages/NotificationsPage';
 import './view.css';
 
@@ -73,6 +75,8 @@ export function ViewApp({ session, compatibility = false }: { session: Session; 
               <Route path="channels" element={<ChannelsPage />} />
               <Route path="channels/:id" element={<KeyedById page={ChannelPage} />} />
               <Route path="posts/:id" element={<KeyedById page={PostPage} />} />
+              <Route path="ideas" element={<IdeasPage />} />
+              <Route path="ideas/:id" element={<KeyedById page={IdeaPage} />} />
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="settings/notifications" element={<NotificationSettingsPage />} />
               <Route path="products" element={<ProductsPage />} />

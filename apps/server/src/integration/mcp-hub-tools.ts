@@ -12,6 +12,8 @@ import { remoteBroker, type RemoteBroker } from '../modules/remote/broker.js';
 import { remoteSettings } from '../modules/remote/settings.js';
 import { COMMENT_TOOL_DESCRIPTIONS } from '../modules/posting/comments-schemas.js';
 import { commentsListTool } from '../modules/posting/comments-mcp.js';
+import { IDEA_READ_TOOLS, IDEA_TOOL_DESCRIPTIONS, IDEA_TOOL_OPERATIONS, type IdeaToolName } from '../modules/ideas/schemas.js';
+import { ideaDetail, ideasBoard } from '../modules/ideas/model.js';
 
 /**
  * The hub MCP tools (phase1-design §7.1–§7.3). Writes run through the shared Operation executor (host.execute); reads run
@@ -61,19 +63,22 @@ const descriptions: Record<HubToolName, string> = {
     + 'Answers with a fresh snapshot (screenshot and elements with refs). Same rules as browser_act. PROTECTED_SCREEN (payment, sign-in): hand it to the owner.',
   // E56: comments on published posts; their rules are in the descriptions too (E48).
   ...COMMENT_TOOL_DESCRIPTIONS,
+  // E59: idea to product; the rules are in the descriptions too (E48).
+  ...IDEA_TOOL_DESCRIPTIONS,
 };
 
-const readOnly = new Set<HubToolName>(['smartsell_overview', 'machines_list', 'channels_list', 'posts_list', 'post_get', 'task_get', 'comments_list']);
+const readOnly = new Set<HubToolName>(['smartsell_overview', 'machines_list', 'channels_list', 'posts_list', 'post_get', 'task_get', 'comments_list', ...IDEA_READ_TOOLS]);
 /** The Operation behind each write tool (§7.1). */
 export const HUB_TOOL_OPERATIONS: Partial<Record<HubToolName, string>> = {
   channel_check: 'hub_channels_check', post_schedule: 'hub_posts_schedule', post_update: 'hub_posts_update', publishing_pause: 'hub_publishing_pause',
   comment_reply: 'hub_comments_reply',
+  ...IDEA_TOOL_OPERATIONS,
 };
 
 function definition(name: HubToolName): McpToolDefinition {
   const operation = HUB_TOOL_OPERATIONS[name];
   return Object.freeze({
-    name, module: 'posting', action: name, description: descriptions[name],
+    name, module: name in IDEA_TOOL_DESCRIPTIONS ? 'ideas' : 'posting', action: name, description: descriptions[name],
     inputSchema: toolInputSchema(name), outputSchema: { type: 'object' },
     annotations: Object.freeze({ readOnlyHint: readOnly.has(name), destructiveHint: false, idempotentHint: readOnly.has(name) || name === 'channel_check', openWorldHint: false }),
     sideEffect: false, needsOutputPolicy: false, result: 'hub', ...(operation && { operation }),
@@ -266,6 +271,14 @@ export function createHubTools(deps: HubToolDeps) {
         case 'comment_reply': {
           const { post_id, ...body } = args;
           return data(await deps.operation(principal, 'hub_comments_reply', { body, params: { id: String(post_id) }, query: {} }));
+        }
+        // E59: idea to product. Reads are short read transactions; every write goes through its Operation.
+        case 'ideas_list': return deps.read(principal, ctx => ideasBoard(ctx, { ...(typeof args.status === 'string' && { status: args.status }), limit: typeof args.limit === 'number' ? args.limit : 30 }));
+        case 'idea_get': return deps.read(principal, ctx => ideaDetail(ctx, String(args.idea_id), { fullDocuments: args.include_documents === true }));
+        case 'idea_start': return data(await deps.operation(principal, 'hub_ideas_start', { body: args, params: {}, query: {} }));
+        case 'idea_research': case 'idea_define': case 'idea_economics': case 'idea_sourcing': case 'idea_document': case 'idea_demand_test': {
+          const { idea_id, ...body } = args;
+          return data(await deps.operation(principal, IDEA_TOOL_OPERATIONS[name as IdeaToolName]!, { body, params: { id: String(idea_id) }, query: {} }));
         }
         case 'channel_check': {
           const first = data(await deps.operation(principal, 'hub_channels_check', { body: {}, params: { id: String(args.channel_id) }, query: {} }));

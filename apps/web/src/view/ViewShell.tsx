@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { AtSign, BarChart3, Bot, BriefcaseBusiness, CalendarDays, Gauge, Globe, LayoutDashboard, ListChecks, LogOut, Megaphone, Menu, Monitor, Package, Settings, SlidersHorizontal, Target, Wrench, X, Zap } from 'lucide-react';
+import { AtSign, BarChart3, Bot, BriefcaseBusiness, CalendarDays, Gauge, Globe, LayoutDashboard, Lightbulb, ListChecks, LogOut, Megaphone, Menu, Monitor, Package, Settings, SlidersHorizontal, Target, Wrench, X, Zap } from 'lucide-react';
 import { asRecord, request } from '@smartsell/sdk';
 import { isNum, type Tuple } from '@smartsell/ui';
 import { useCopy } from '../i18n';
@@ -11,6 +11,7 @@ import { agentState, periodDefaults, sectionOf } from './data/logic';
 import type { AgentConnection, DecisionSummary } from './data/types';
 import { useText } from './parts';
 import { setupText } from './pages/setup-copy';
+import { ideasNav } from './pages/ideas-copy';
 import { canSetUp } from './pages/setup-data';
 import { hub } from './hub-copy';
 import { AlertBell } from './pages/NotificationsPage';
@@ -21,6 +22,7 @@ import './setup-entry.css';
 export const navEntries = [
   { path: '', icon: LayoutDashboard, label: hub.nav.today },
   { path: 'calendar', icon: CalendarDays, label: copy.nav.calendar },
+  { path: 'ideas', icon: Lightbulb, label: ideasNav },
   { path: 'machines', icon: Monitor, label: hub.nav.machines },
   { path: 'channels', icon: AtSign, label: hub.nav.channels },
   { path: 'agent', icon: Bot, label: copy.nav.agent },

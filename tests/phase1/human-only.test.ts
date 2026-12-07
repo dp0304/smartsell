@@ -22,8 +22,8 @@ const HUB_HUMAN_ONLY = [...HUMAN_ONLY].filter(name => name.startsWith('hub_')).s
 /**
  * §4.6 table, verbatim, plus E41's hub_machines_retire (「撤銷這台機器」), E50's hub_machines_remote_control, E55's
  * hub_channels_metrics (the per-channel metrics switch), E56's comment decisions (settings, approve / reject a reply, an
- * unknown reply's outcome, resuming after fail-stop) and E57's machine proxy and session transfer operations: the hub
- * operations that only a person may run.
+ * unknown reply's outcome, resuming after fail-stop), E57's machine proxy and session transfer operations and E59's
+ * decisions on a product idea: the hub operations that only a person may run.
  */
 const DESIGN_HUMAN_ONLY = ['hub_alerts_test', 'hub_alerts_update_channels', 'hub_channels_ack_automation_notice', 'hub_channels_ack_risk',
   'hub_channels_bind_machine', 'hub_channels_clear_risk_ack', 'hub_channels_dry_run', 'hub_channels_metrics', 'hub_channels_update_settings',
@@ -32,9 +32,13 @@ const DESIGN_HUMAN_ONLY = ['hub_alerts_test', 'hub_alerts_update_channels', 'hub
   'hub_jobs_resume', 'hub_machines_remote_control', 'hub_machines_resume', 'hub_machines_retire', 'hub_machines_update', 'hub_posts_confirm_result', 'hub_posts_mark_not_published',
   'hub_posts_retry',
   'hub_machines_proxy_get', 'hub_machines_proxy_test', 'hub_machines_proxy_update',
-  'hub_session_transfers_cancel', 'hub_session_transfers_get', 'hub_session_transfers_list', 'hub_session_transfers_start'];
+  'hub_session_transfers_cancel', 'hub_session_transfers_get', 'hub_session_transfers_list', 'hub_session_transfers_start',
+  // E59: the owner's decisions on a product idea (an Agent only drafts).
+  'hub_idea_documents_mark_sent', 'hub_ideas_choose_supplier', 'hub_ideas_decide', 'hub_ideas_demand_signal', 'hub_ideas_review_step', 'hub_ideas_settings', 'hub_ideas_shortlist'];
 /** §4.6 "Agent 可呼叫", plus E56's comment read and reply requests (a reply is a dry run unless confirmed). */
-const AGENT_CALLABLE = ['hub_posts_schedule', 'hub_posts_update', 'hub_channels_check', 'hub_publishing_pause', 'hub_machines_pause', 'hub_comments_read', 'hub_comments_reply'];
+const AGENT_CALLABLE = ['hub_posts_schedule', 'hub_posts_update', 'hub_channels_check', 'hub_publishing_pause', 'hub_machines_pause', 'hub_comments_read', 'hub_comments_reply',
+  // E59: drafts of a product idea (nothing is approved, sent, chosen or decided).
+  'hub_ideas_start', 'hub_ideas_research', 'hub_ideas_define', 'hub_ideas_economics', 'hub_ideas_sourcing', 'hub_ideas_document', 'hub_ideas_demand_test'];
 
 async function freePort() {
   return new Promise<number>((resolve, reject) => {

@@ -12,7 +12,7 @@ import { PostMetrics } from './post-metrics';
 import { PostCommentsSection } from './PostComments';
 
 /** A short-lived signed link for a workspace file (GET /files/:id/download?inline=true), for previews and screenshots. */
-function useSignedUrl(path: string | null) {
+export function useSignedUrl(path: string | null) {
   const { ws } = useViewContext();
   return useQuery({ queryKey: ['workspace', ws, 'signed-file', path], enabled: !!path, staleTime: 4 * 60_000, retry: false,
     queryFn: async ({ signal }) => String(asRecord((await request<{ url: string }>(`${workspacePath(ws)}${path}`, { signal })).data).url ?? '') });

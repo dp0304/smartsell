@@ -1,0 +1,34 @@
+/* Idea-to-product pages (phase1-design E59). */
+.idea-card > p { margin: 0; overflow-wrap: anywhere; }
+.idea-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.idea-score { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.idea-score small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.idea-detail { display: grid; gap: 16px; }
+.idea-detail > * { min-width: 0; }
+.idea-head { display: grid; gap: 10px; }
+.idea-head p { margin: 0; overflow-wrap: anywhere; }
+.idea-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: idea-step; }
+.idea-step { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; counter-increment: idea-step; }
+.idea-step.overdue { border-color: var(--status-critical); }
+.idea-step > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.idea-step > header strong::before { content: counter(idea-step) ". "; color: var(--muted); font-variant-numeric: tabular-nums; }
+.idea-step p { margin: 0; overflow-wrap: anywhere; }
+.idea-step input[type="date"] { max-width: 11rem; }
+.idea-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.idea-list > li { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; overflow-wrap: anywhere; }
+.idea-list > li > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.idea-list p { margin: 0; }
+.idea-bullets { margin: 0; padding-inline-start: 18px; display: grid; gap: 2px; }
+.idea-dims { display: grid; gap: 6px; margin: 0; }
+.idea-dims > div { display: grid; grid-template-columns: minmax(8rem, 16rem) 3rem minmax(0, 1fr); align-items: baseline; gap: 8px; }
+.idea-dims dt { color: var(--muted); font-size: 13px; }
+.idea-dims dd { margin: 0; font-variant-numeric: tabular-nums; }
+.idea-doc pre { margin: 8px 0 0; padding: 10px 12px; max-height: 26rem; overflow: auto; border-radius: 10px; background: var(--surface-inset); font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.idea-doc > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.idea-image { margin: 0; width: min(100%, 18rem); }
+.idea-image img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+.idea-concept { display: flex; flex-wrap: wrap; gap: 16px; }
+.idea-concept > div { flex: 1 1 16rem; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.idea-inline { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.idea-inline .hub-field { min-width: 8rem; }
+@media (max-width: 640px) { .idea-dims > div { grid-template-columns: 1fr 3rem; } .idea-dims > div > small { grid-column: 1 / -1; } }

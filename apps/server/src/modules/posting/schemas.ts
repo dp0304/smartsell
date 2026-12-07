@@ -1,6 +1,7 @@
 import { Problem, type Data } from '@smartsell/contracts';
 import { z } from 'zod';
 import { COMMENT_TOOL_EXAMPLES, commentToolSchemas } from './comments-schemas.js';
+import { IDEA_TOOL_EXAMPLES, ideaToolSchemas } from '../ideas/schemas.js';
 
 /**
  * phase1-design §7.2: the strict schemas of the 11 hub MCP tools. MCP, REST and tests share them. Every object is strict
@@ -137,6 +138,8 @@ export const toolSchemas = {
   }).strict(),
   // E56: comments on published posts (comments-schemas.ts).
   ...commentToolSchemas,
+  // E59: idea to product (ideas/schemas.ts).
+  ...ideaToolSchemas,
 };
 export type HubToolName = keyof typeof toolSchemas;
 export const HUB_TOOL_NAMES = Object.keys(toolSchemas) as HubToolName[];
@@ -178,6 +181,7 @@ export const TOOL_EXAMPLES: Record<HubToolName, Data> = {
   browser_act: { session_id: '9d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f', action: { kind: 'click', ref: 'e12' } },
   phone_act: { machine_id: '2c9a7e14-5b3d-4f6a-8e21-7d0c4b9a3f55', action: { kind: 'snapshot' } },
   ...COMMENT_TOOL_EXAMPLES,
+  ...IDEA_TOOL_EXAMPLES,
 };
 
 /** §7.2: draft-07, every fragment inlined, without the $schema header. */

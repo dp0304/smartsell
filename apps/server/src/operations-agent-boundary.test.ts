@@ -52,7 +52,9 @@ const AGENT_SETTINGS: Record<string, string[]> = {
     'inbox_create_business_hours', 'inbox_update_business_hours', 'inbox_register_review_source', 'utm_create', 'utm_update',
     'ads_register_account', 'ads_update_account', 'lifecycle_create_consent_text', 'lifecycle_create_esp_account',
     'revise_metric_definition', 'attribution_models_revise', 'reports_generate_due',
-    'content_restore_revision', 'content_accept_source_change', 'posting_time_apply', 'sync_schedule_create', 'sync_schedule_update'],
+    'content_restore_revision', 'content_accept_source_change', 'posting_time_apply', 'sync_schedule_create', 'sync_schedule_update',
+    // E59: "start" opens a draft product idea; every decision on it is person-only.
+    'hub_ideas_start'],
   'auto-reply rules only write drafts that a person approves': ['inbox_create_auto_rule', 'inbox_enable_auto_rule', 'inbox_evaluate_auto_rules'],
   'stops, cancels, caps or archives': ['data_source_pause', 'content_archive_pillar', 'content_archive_feed', 'inbox_cancel_reply',
     'inbox_archive_business_hours', 'inbox_archive_sla_policy', 'inbox_archive_auto_rule', 'utm_remove', 'lifecycle_record_suppression',

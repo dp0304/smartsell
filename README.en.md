@@ -20,6 +20,7 @@ It currently supports video posts on X and TikTok.
 - Reads views, likes and reposts of published posts, reads comments, and replies once you allow it
 - Remote control: let the assistant operate a computer's Chrome or an Android phone plugged into it (off by default, limited to the sites and apps you allow)
 - Copy an account's sign-in from one computer to another; set one proxy per computer
+- Product ideas: starting from one sentence, the assistant gathers market evidence and drafts the concept, specification, unit economics, compliance flags and supplier enquiry, then tests demand with posts that were really published; you approve each step and send the enquiry yourself
 - Web dashboard: what needs you today, a calendar, and the state of every computer and account
 
 ## How it works
@@ -89,7 +90,7 @@ Post ~/Movies/video.mp4 tomorrow at 9:00 to X on Mac-B and TikTok on Win-C, capt
 
 The assistant reports each post's time, computer, status and URL. Decisions such as approvals and risk confirmations can only be made by you in the web app.
 
-The assistant sees 17 tools (12 for posting, 2 for comments, 3 for remote control); see the [agent guide](docs/agent-guide.md). Tools without MCP support, such as n8n, Dify or shell scripts, can use the [`smartsell` command line](packages/agent-relay/npm/README.md).
+The assistant sees 26 tools (12 for posting, 2 for comments, 3 for remote control, 9 for product ideas); see the [agent guide](docs/agent-guide.md). Tools without MCP support, such as n8n, Dify or shell scripts, can use the [`smartsell` command line](packages/agent-relay/npm/README.md).
 
 ## Documentation
 

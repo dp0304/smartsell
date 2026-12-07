@@ -29,8 +29,10 @@ export const moduleKeys = [
   'execution', 'inbox', 'creator', 'traffic', 'ads', 'lifecycle', 'analytics', 'agent', 'team', 'ops',
   // Phase 1 hub modules (docs/restructure/phase1-design.md §11.1). They may export an empty list while being built.
   'worker', 'posting', 'alerts',
+  // E59: idea to product.
+  'ideas',
 ] as const;
-const PHASE1_MODULES: ReadonlySet<string> = new Set(['worker', 'posting', 'alerts']);
+const PHASE1_MODULES: ReadonlySet<string> = new Set(['worker', 'posting', 'alerts', 'ideas']);
 
 export interface Registered extends Operation { module: string; mcp?: boolean }
 export interface Subscriber {
@@ -151,6 +153,10 @@ export const HUMAN_ONLY: ReadonlySet<string> = new Set([
   // E56: comment replies are public posts; settings, approvals, unknown outcomes and resuming after fail-stop are the owner's.
   'hub_comments_settings', 'hub_comments_resume_replies', 'hub_comment_replies_approve', 'hub_comment_replies_reject',
   'hub_comment_replies_confirm_sent', 'hub_comment_replies_mark_not_sent',
+  // E59: an Agent drafts a product idea; reviewing a step, shortlisting, marking an enquiry sent, choosing a supplier,
+  // recording pre-orders, the go / no-go decision and the settings are the owner's.
+  'hub_ideas_review_step', 'hub_ideas_shortlist', 'hub_ideas_decide', 'hub_ideas_choose_supplier', 'hub_ideas_demand_signal',
+  'hub_idea_documents_mark_sent', 'hub_ideas_settings',
 ]);
 /** Endpoints that both release and stop: an Agent may send only the stop (design 4.3: Agent 可以「停」…不能「解除」). */
 export const AGENT_STOP_ONLY: Readonly<Record<string, (body: Data) => boolean>> = {
