@@ -120,3 +120,71 @@ test('the owner reviews steps, sends the enquiry themselves, chooses the supplie
   expect(closed.isError).toBe(true);
   expect(closed.structuredContent.error.code).toBe('IDEA_CLOSED');
 });
+
+// E60: the owner adds an idea in the web app, and ideas the Agent suggested wait for the owner's pick.
+test('the owner adds an idea in the web app and the Agent picks it up from the market scan', async ({ page, dev }) => {
+  const ws = await ownerWorkspace(page, dev);
+  const connection = await agentConnection(ws);
+  const agent = mcpClient(connection.mcp_url, connection.token);
+  await agent.initialize();
+  await page.goto(`${ws.app}/ideas`);
+  const main = page.getByRole('main');
+  await expect(main).toContainText('還沒有新品想法。');
+  await expect(main).toContainText('還沒有想法？');
+  const form = main.getByRole('form', { name: '新增想法', exact: true });
+  await expect(form.getByRole('button', { name: '新增想法', exact: true })).toBeDisabled();
+  await form.getByLabel('你的想法（一句話）', { exact: true }).fill('給露營新手用的折疊咖啡濾杯，不用濾紙');
+  await form.getByLabel('名稱（選填）', { exact: true }).fill('折疊濾杯');
+  await form.getByLabel('美國', { exact: true }).check();
+  await form.getByLabel('歐盟', { exact: true }).check();
+  await form.getByRole('button', { name: '新增想法', exact: true }).click();
+  await expect(page).toHaveURL(/\/ideas\/[0-9a-f-]{36}$/);
+  await expect(main.getByRole('heading', { level: 1, name: '折疊濾杯', exact: true })).toBeVisible();
+  const head = main.locator('section').first();
+  await expect(head).toContainText('給露營新手用的折疊咖啡濾杯，不用濾紙');
+  await expect(head).toContainText('你寫的');
+  await expect(head).toContainText('US、EU');
+  await expect(head).not.toContainText('AI 提議');
+
+  const { ideas: listed } = await agent.call('ideas_list', {});
+  expect(listed).toHaveLength(1);
+  expect(listed[0]).toMatchObject({ name: '折疊濾杯', markets: ['US', 'EU'], suggested: false, awaiting_pick: false });
+  const read = await agent.call('idea_get', { idea_id: listed[0].idea_id });
+  expect(read.created_by).toBe('human');
+  expect(read.next_for_agent[0]).toMatchObject({ step: 'scan', role_name: 'Trend scout', tool: 'idea_research' });
+});
+
+test('an idea the Agent suggested takes only evidence and scores until the owner shortlists it', async ({ page, dev }) => {
+  const ws = await ownerWorkspace(page, dev);
+  const connection = await agentConnection(ws);
+  const agent = mcpClient(connection.mcp_url, connection.token);
+  await agent.initialize();
+  const started = await agent.call('idea_start', { idea: 'A fold-flat silicone slow-feed dog bowl for travel', name: 'Fold-flat bowl', markets: ['US'], suggested: true });
+  expect(started.suggested).toBe(true);
+  expect(started.next_for_agent.map(item => item.step)).toEqual(['scan', 'score']);
+  const id = started.idea_id;
+  await agent.call('idea_research', { idea_id: id, evidence: [{ kind: 'marketplace', title: 'Top 20 slow feeders', finding: 'None of the top 20 folds flat', url: 'https://www.example.com/slow-feeders' }],
+    scores: { demand: { score: 68, evidence_refs: ['ev1'] } } });
+  const concept = { idea_id: id, concept: { name: 'Fold-flat bowl', pitch: 'A slow feeder that fits a pocket', features: ['Food-grade silicone'] } };
+  const refused = await agent.rpc('tools/call', { name: 'idea_define', arguments: concept });
+  expect(refused.isError).toBe(true);
+  expect(refused.structuredContent.error.code).toBe('IDEA_NOT_SHORTLISTED');
+
+  await page.goto(`${ws.app}/ideas`);
+  const main = page.getByRole('main');
+  const idea = main.getByRole('article').filter({ has: page.getByRole('link', { name: 'Fold-flat bowl', exact: true }) });
+  await expect(idea).toContainText('AI 提議');
+  await expect(idea).toContainText('等你挑：入選後 AI 助手才會繼續');
+  await expect(main.locator('dl').first()).toContainText('等你挑的點子');
+  await idea.getByRole('link', { name: 'Fold-flat bowl', exact: true }).click();
+  const head = main.locator('section').first();
+  await expect(head).toContainText('這是 AI 助手提議的點子。');
+  await expect(card(page, '等你決定')).toContainText('這是 AI 助手提議的點子：想做就按「加入入選名單」，不想做就封存');
+  await head.getByRole('button', { name: '加入入選名單', exact: true }).click();
+  await expect(head.getByRole('button', { name: '移出入選名單', exact: true })).toBeVisible();
+  await expect(head).not.toContainText('這是 AI 助手提議的點子。');
+  await expect(head).toContainText('AI 提議');
+
+  const saved = await agent.call('idea_define', concept);
+  expect(saved.steps.find(step => step.step === 'concept').status).toBe('draft');
+});

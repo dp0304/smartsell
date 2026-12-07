@@ -62,6 +62,22 @@ export function openIdea(ctx: Context, id: string): Row {
   }
   return row;
 }
+/** An idea the Agent proposed that the owner has not picked (shortlisted) yet (E60). */
+export const awaitingPick = (idea: Row) => idea.suggested === true && idea.shortlisted !== true && idea.status === 'active';
+export const SUGGESTION_LIMIT = 10;
+/**
+ * An open idea an Agent may work on past the market scan and score: its own suggestion only once the owner shortlisted it,
+ * so an Agent never runs a whole product plan on an idea nobody chose. A person is never held back.
+ */
+export function pickedIdea(ctx: Context, id: string): Row {
+  const row = openIdea(ctx, id);
+  if (awaitingPick(row) && fromAgent(ctx)) {
+    throw new Problem(409, 'IDEA_NOT_SHORTLISTED', 'You suggested this idea and the owner has not shortlisted it. Until then it takes only evidence and scores (idea_research). Only the owner shortlists, in the web app.', {
+      owner_message: '這是 AI 助手提議的點子，你還沒按「入選」。想讓它繼續做，請在網頁的新品頁按「加入入選名單」。', web_url: ideaWebUrl(ctx, row.id),
+    });
+  }
+  return row;
+}
 export function supplierRow(ctx: Context, id: string): Row {
   const row = locate(ctx, SUPPLIER, id);
   if (!row || row.status === 'archived') throw new Problem(404, 'SUPPLIER_NOT_FOUND', `Unknown supplier_id ${id}. Read supplier_id from idea_get or idea_sourcing.`);
@@ -213,16 +229,20 @@ function nextActions(ctx: Context, idea: Row, parts: { documents: ReturnType<typ
   const agent: Data[] = [];
   const owner: Data[] = [];
   if (idea.status !== 'active') return { agent, owner: [{ action: 'reopen', message: `The idea is ${String(idea.status)}. Only the owner reopens it.` }] };
-  for (const step of IDEA_STEPS) {
+  // A suggestion nobody picked: the Agent may only gather evidence and score it; the owner shortlists or archives it.
+  const waiting = awaitingPick(idea);
+  if (waiting) owner.push({ action: 'pick_suggestion' });
+  for (const step of waiting ? (['scan', 'score'] as const) : IDEA_STEPS) {
     const state = stepState(idea, step);
     const definition = STEPS[step];
     if (state.status === 'todo' || state.status === 'returned') {
       agent.push({ step, role: definition.role, role_name: ROLES[definition.role].en, tool: definition.tool, brief: definition.brief,
         ...(state.status === 'returned' && { returned_note: state.note ?? 'The owner asked for changes.' }), ...(OVERDUE(state, day) && { overdue_since: state.due_on }) });
-    } else if (state.status === 'draft') {
+    } else if (state.status === 'draft' && !waiting) {
       owner.push({ action: 'review_step', step, ...(OVERDUE(state, day) && { overdue_since: state.due_on }) });
     }
   }
+  if (waiting) return { agent, owner };
   const has = (kind: DocumentKind) => parts.documents.some(doc => doc.kind === kind);
   const document = (kind: DocumentKind, why: string) => agent.push({ document: kind, role: DOCUMENTS[kind].role, role_name: ROLES[DOCUMENTS[kind].role].en, tool: 'idea_document', brief: `${DOCUMENTS[kind].brief} ${why}` });
   if (stepState(idea, 'spec').status !== 'todo' && !has('spec_pack')) document('spec_pack', 'The specification has no spec pack yet.');
@@ -247,7 +267,7 @@ export function ideaSummary(ctx: Context, idea: Row) {
   const current = states.find(state => state.status !== 'approved');
   return {
     idea_id: idea.id, name: String(idea.name), idea: String(idea.idea), category: str(idea.category), markets: arr<string>(idea.markets), status: String(idea.status),
-    shortlisted: idea.shortlisted === true,
+    shortlisted: idea.shortlisted === true, suggested: idea.suggested === true, awaiting_pick: awaitingPick(idea),
     step: current ? { step: current.step, status: current.status } : { step: 'demand' as IdeaStep, status: 'approved' as StepStatus },
     steps_approved: states.filter(state => state.status === 'approved').length, steps_draft: states.filter(state => state.status === 'draft').length,
     opportunity_score: scored ? score.score : null, evidence_level: evidenceLevel(evidence), evidence_count: evidence.length,
@@ -312,6 +332,7 @@ export function ideasBoard(ctx: Context, options: { status?: string; limit?: num
     supervisor: {
       active: all.filter(row => row.status === 'active').length,
       waiting_for_owner: ideas.reduce((sum, idea) => sum + idea.waiting_for_owner, 0),
+      suggestions_to_pick: all.filter(awaitingPick).length,
       overdue: ideas.flatMap(idea => idea.overdue.map(item => ({ idea_id: idea.idea_id, name: idea.name, ...item }))),
     },
     rules: IDEA_RULES, web_url: ideaWebUrl(ctx),

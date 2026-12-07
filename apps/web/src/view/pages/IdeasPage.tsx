@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fill } from '../copy';
 import { useView, useViewContext } from '../data/use-view';
 import { Loaded, PageHeader, RouterLink, Section, useText } from '../parts';
 import { Badge, Empty, WriteError, tr, useHubWrite } from '../hub-parts';
-import { ideaStatusText, ideas, stepText, supplierKindText } from './ideas-copy';
-import { EvidenceBadge, IdeaStatusBadge, MarginFact, SourceLink, StepStatusBadge, VerdictBadge, pct, useAction, useCanDecide } from './ideas-parts';
+import { ideaStatusText, ideas, marketText, stepText, supplierKindText } from './ideas-copy';
+import { EvidenceBadge, IdeaStatusBadge, MarginFact, SourceLink, StepStatusBadge, VerdictBadge, pct, useAction, useCanDecide, useCanStart } from './ideas-parts';
 import type { IdeaSettingsView, IdeaSuppliersView, IdeasBoardView, IdeaStepKey } from './ideas-types';
 
 const STEP_ORDER: IdeaStepKey[] = ['brief', 'scan', 'score', 'concept', 'spec', 'compliance', 'economics', 'sourcing', 'demand'];
@@ -38,6 +38,41 @@ function SettingsForm({ settings }: { settings: IdeaSettingsView }) {
   </form>;
 }
 
+/** The owner types an idea themselves (E60); the assistant picks it up from the market scan. */
+function StartForm() {
+  const { l } = useText();
+  const { base } = useViewContext();
+  const write = useHubWrite();
+  const action = useAction();
+  const navigate = useNavigate();
+  const [idea, setIdea] = useState('');
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState('');
+  const [markets, setMarkets] = useState<string[]>([]);
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void action.run(async () => {
+      const { data: made } = await write<{ idea_id: string }>('POST', '/hub/ideas', { idea: idea.trim(), ...(name.trim() && { name: name.trim() }), ...(category.trim() && { category: category.trim() }),
+        ...(markets.length > 0 && { markets }) });
+      navigate(`${base}/ideas/${encodeURIComponent(made.idea_id)}`);
+    });
+  }
+  return <form className="hub-panel" onSubmit={submit} aria-label={l(ideas.startTitle)}>
+    <small className="muted">{l(ideas.startHint)}</small>
+    <div className="hub-form-grid">
+      <label className="hub-field hub-span"><span>{l(ideas.ideaLabel)}</span>
+        <textarea rows={2} required minLength={5} maxLength={300} placeholder={l(ideas.ideaPlaceholder)} value={idea} onChange={event => setIdea(event.target.value)} /></label>
+      <label className="hub-field"><span>{l(ideas.nameLabel)}</span><input type="text" maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
+      <label className="hub-field"><span>{l(ideas.categoryLabel)}</span><input type="text" maxLength={80} value={category} onChange={event => setCategory(event.target.value)} /></label>
+      <fieldset className="hub-field hub-span idea-markets"><legend>{l(ideas.marketsLabel)}</legend>
+        {Object.keys(marketText).map(code => <label key={code}><input type="checkbox" checked={markets.includes(code)}
+          onChange={event => setMarkets(event.target.checked ? [...markets, code] : markets.filter(item => item !== code))} /> {tr(l, marketText, code)}</label>)}</fieldset>
+    </div>
+    <div className="vs-actions"><button type="submit" className="vs-btn primary" disabled={action.pending || idea.trim().length < 5}>{l(ideas.startButton)}</button></div>
+    <WriteError error={action.error} />
+  </form>;
+}
+
 function SupplierDirectory({ count }: { count: number }) {
   const { l } = useText();
   const { base } = useViewContext();
@@ -62,6 +97,7 @@ export function IdeasPage() {
   const { l } = useText();
   const { base } = useViewContext();
   const canDecide = useCanDecide();
+  const canStart = useCanStart();
   const [params, setParams] = useSearchParams();
   const status = params.get('status') ?? '';
   const read = useView<IdeasBoardView>('/views/ideas', { status });
@@ -76,6 +112,7 @@ export function IdeasPage() {
         <div><dt>{l(ideas.active)}</dt><dd>{board.supervisor.active}</dd></div>
         <div className={board.supervisor.waiting_for_owner ? 'alert' : undefined}><dt>{l(ideas.waiting)}</dt><dd>{board.supervisor.waiting_for_owner}</dd></div>
         <div className={board.supervisor.overdue.length ? 'alert' : undefined}><dt>{l(ideas.overdue)}</dt><dd>{board.supervisor.overdue.length}</dd></div>
+        {(board.supervisor.suggestions_to_pick ?? 0) > 0 && <div className="alert"><dt>{l(ideas.toPick)}</dt><dd>{board.supervisor.suggestions_to_pick}</dd></div>}
         <div><dt>{l(ideas.suppliers)}</dt><dd>{board.suppliers}</dd></div>
         <div><dt>{l(ideas.marginRule)}</dt><dd>{pct(board.settings.margin_rule)}</dd></div>
       </dl>
@@ -85,8 +122,10 @@ export function IdeasPage() {
           {' · '}{l(item.with === 'owner' ? ideas.withOwner : ideas.withAgent)}</li>)}</ul></div>}
       {board.ideas.length ? <div className="hub-card-grid">{board.ideas.map(idea => <article key={idea.idea_id} className="hub-card idea-card">
         <header><h2><RouterLink to={`${base}/ideas/${encodeURIComponent(idea.idea_id)}`}>{idea.name}</RouterLink></h2>
-          <span className="idea-card-tags"><IdeaStatusBadge status={idea.status} />{idea.shortlisted && <Badge tone="good">{l(ideas.shortlisted)}</Badge>}</span></header>
+          <span className="idea-card-tags"><IdeaStatusBadge status={idea.status} />{idea.shortlisted && <Badge tone="good">{l(ideas.shortlisted)}</Badge>}
+            {idea.suggested && <Badge tone="info">{l(ideas.suggested)}</Badge>}</span></header>
         <p className="muted">{idea.idea}</p>
+        {idea.awaiting_pick && <small className="idea-pick">{l(ideas.awaitingPickShort)}</small>}
         <dl className="hub-facts tight">
           <div><dt>{fill(l(ideas.stepOf), { n: STEP_ORDER.indexOf(idea.step.step) + 1 })}</dt><dd>{tr(l, stepText, idea.step.step)} <StepStatusBadge status={idea.step.status} /></dd></div>
           <div><dt>{l(ideas.score)}</dt><dd>{idea.opportunity_score === null ? <span className="muted">{l(ideas.noScore)}</span>
@@ -97,6 +136,10 @@ export function IdeasPage() {
         <small className="muted">{fill(l(ideas.approvedOf), { n: idea.steps_approved })}{idea.waiting_for_owner > 0 && ` · ${l(ideas.waiting)} ${idea.waiting_for_owner}`}</small>
       </article>)}</div> : <section className="vs-card"><Empty>{l(status ? ideas.emptyFilter : ideas.empty)}</Empty></section>}
       {board.truncated && <p className="muted hub-small">{fill(l(ideas.truncated), { n: board.ideas.length, total: board.total })}</p>}
+      <Section title={l(ideas.startTitle)}>
+        {canStart && <StartForm />}
+        <div className="hub-callout" role="note"><p><strong>{l(ideas.findTitle)}</strong></p><p>{l(ideas.findHint)}</p></div>
+      </Section>
       <Section title={l(ideas.settingsTitle)}>
         {canDecide ? <SettingsForm key={`${board.settings.margin_rule}:${board.settings.currency}:${board.settings.audience ?? ''}`} settings={board.settings} />
           : <p className="muted">{l(ideas.marginRule)} {pct(board.settings.margin_rule)} · {board.settings.currency}{board.settings.audience ? ` · ${board.settings.audience}` : ''}</p>}

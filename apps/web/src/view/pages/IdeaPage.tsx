@@ -311,9 +311,10 @@ export function IdeaDetailBody({ idea }: { idea: IdeaDetailView }) {
       <p><RouterLink to={`${base}/ideas`}>← {l(ideas.back)}</RouterLink></p>
       <p>{idea.idea}</p>
       <div className="vs-actions"><IdeaStatusBadge status={idea.status} />{idea.shortlisted && <Badge tone="good">{l(ideas.shortlisted)}</Badge>}
-        <AuthorBadge authorship={idea.created_by === 'agent' ? 'agent' : 'human'} />
+        {idea.suggested ? <Badge tone="info">{l(ideas.suggested)}</Badge> : <AuthorBadge authorship={idea.created_by === 'agent' ? 'agent' : 'human'} />}
         {canDecide && open && <button type="button" className="vs-btn" disabled={action.pending}
           onClick={() => void action.run(() => write('POST', `${ideaPath(idea.idea_id)}/shortlist`, { shortlisted: !idea.shortlisted }))}>{l(idea.shortlisted ? ideas.unshortlist : ideas.shortlist)}</button>}</div>
+      {idea.awaiting_pick && <div className="hub-callout" role="note"><p>{l(ideas.awaitingPick)}</p></div>}
       <WriteError error={action.error} />
       <dl className="hub-facts">
         <div><dt>{l(ideas.audienceLabel)}</dt><dd>{idea.audience ? <>{idea.audience}{idea.audience_source === 'workspace' && <small className="muted"> {l(ideas.audienceFromWorkspace)}</small>}</> : <span className="muted">{l(ideas.audienceNone)}</span>}</dd></div>

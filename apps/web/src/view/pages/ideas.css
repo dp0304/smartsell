@@ -1,4 +1,4 @@
-/* Idea-to-product pages (phase1-design E59). */
+/* Idea-to-product pages (phase1-design E59, E60). */
 .idea-card > p { margin: 0; overflow-wrap: anywhere; }
 .idea-card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .idea-score { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -32,3 +32,7 @@
 .idea-inline { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
 .idea-inline .hub-field { min-width: 8rem; }
 @media (max-width: 640px) { .idea-dims > div { grid-template-columns: 1fr 3rem; } .idea-dims > div > small { grid-column: 1 / -1; } }
+.idea-pick { color: var(--muted); }
+.idea-markets { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.idea-markets legend { padding: 0; margin-bottom: 4px; }
+.idea-markets label { display: inline-flex; align-items: center; gap: 6px; }

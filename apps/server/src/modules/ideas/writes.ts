@@ -5,8 +5,8 @@ import { resolveMedia } from '../posting/schedule.js';
 import { parseToolArgs } from '../posting/schemas.js';
 import type { Evidence } from './compute.js';
 import {
-  DOCUMENT, IDEA, QUOTE, SUPPLIER, authorship, demandView, documentsOf, draftSteps, evidenceOf, ideaDetail, ideaFlags, ideaNumbers, ideaSettings, ideaWebUrl,
-  openIdea, supplierRow, testPost, today,
+  DOCUMENT, IDEA, QUOTE, SUGGESTION_LIMIT, SUPPLIER, authorship, awaitingPick, demandView, documentsOf, draftSteps, evidenceOf, ideaDetail, ideaFlags, ideaNumbers, ideaSettings, ideaWebUrl,
+  openIdea, pickedIdea, supplierRow, testPost, today,
 } from './model.js';
 import { DOCUMENTS, IDEA_RULES, type IdeaStep } from './roles.js';
 
@@ -32,15 +32,23 @@ export function startIdea(ctx: Context, body: unknown) {
   const existing = requestId ? ctx.list(IDEA).find(row => row.request_id === requestId) : undefined;
   if (existing) return saved(ctx, existing, { reused: true });
   const settings = ideaSettings(ctx);
+  // Only an Agent's own proposal is a suggestion: what a person types in the web app is theirs.
+  const suggested = args.suggested === true && authorship(ctx) === 'agent';
+  if (suggested && ctx.list(IDEA).filter(awaitingPick).length >= SUGGESTION_LIMIT) {
+    throw new Problem(409, 'IDEA_SUGGESTION_LIMIT', `There are already ${SUGGESTION_LIMIT} suggested ideas the owner has not picked. Ask the owner to shortlist or archive some in the web app before you suggest more.`, {
+      owner_message: `AI 助手提議的點子已經有 ${SUGGESTION_LIMIT} 個還沒處理。請先在網頁的新品頁把想做的按「入選」，不要的封存。`, web_url: ideaWebUrl(ctx),
+    });
+  }
   const row = ctx.create(IDEA, {
     idea: args.idea.trim(), name: (args.name ?? args.idea).trim().slice(0, 80), category: args.category?.trim() ?? null, markets: [...new Set(args.markets ?? [])],
-    audience: args.audience?.trim() ?? null, status: 'active', shortlisted: false, created_by: authorship(ctx), request_id: requestId ?? null,
+    audience: args.audience?.trim() ?? null, status: 'active', shortlisted: false, suggested, created_by: authorship(ctx), request_id: requestId ?? null,
     steps: {}, research: { evidence: [], scores: {}, summary: null, evidence_seq: 0 }, concept: null, spec: null, compliance: null, economics: null,
     sourcing: { supplier_ids: [], chosen_supplier_id: null }, demand: null, decision: null,
   });
   const drafted = touch(ctx, row, {}, ['brief']);
   ctx.emit('ideas.created', { idea_id: row.id });
-  return saved(ctx, drafted, { ...(!args.audience && !settings.audience && { note: 'No audience was given. Ask the owner who it is for, or continue without one; never invent it.' }),
+  return saved(ctx, drafted, { ...(suggested && { suggested: true, suggestion_note: 'Add evidence and scores with idea_research, then stop: the owner picks which suggestions go on.' }),
+    ...(!args.audience && !settings.audience && { note: 'No audience was given. Ask the owner who it is for, or continue without one; never invent it.' }),
     ...(!args.markets?.length && { markets_note: 'No markets were given, so there are no compliance flags yet. Ask the owner where it will be sold.' }) });
 }
 
@@ -86,7 +94,7 @@ export function saveResearch(ctx: Context, id: string, body: unknown) {
 export function saveDefinition(ctx: Context, id: string, body: unknown) {
   const args = parseToolArgs('idea_define', { ...obj(body), idea_id: id });
   if (!args.concept && args.image_media_id === undefined && !args.spec && !args.compliance) throw invalid('concept', 'Send at least one of concept, image_media_id, spec or compliance.');
-  const idea = openIdea(ctx, id);
+  const idea = pickedIdea(ctx, id);
   const patch: Data = {};
   const changed: IdeaStep[] = [];
   if (args.concept || args.image_media_id !== undefined) {
@@ -124,7 +132,7 @@ export function saveDefinition(ctx: Context, id: string, body: unknown) {
 
 export function saveEconomics(ctx: Context, id: string, body: unknown) {
   const { idea_id: _id, ...input } = parseToolArgs('idea_economics', { ...obj(body), idea_id: id });
-  const idea = openIdea(ctx, id);
+  const idea = pickedIdea(ctx, id);
   const row = touch(ctx, idea, { economics: input }, ['economics']);
   const { economics } = ideaNumbers(ctx, row);
   return saved(ctx, row, { economics, note: 'Estimates until the owner chooses a supplier quote. Costs under not_included were left at 0 because no source was given: the real margin is lower.' });
@@ -133,7 +141,7 @@ export function saveEconomics(ctx: Context, id: string, body: unknown) {
 export function saveSourcing(ctx: Context, id: string, body: unknown) {
   const args = parseToolArgs('idea_sourcing', { ...obj(body), idea_id: id });
   if (!args.suppliers && !args.quotes) throw invalid('suppliers', 'Send suppliers, quotes or both.');
-  const idea = openIdea(ctx, id);
+  const idea = pickedIdea(ctx, id);
   const linked = new Set(arr<string>(obj(idea.sourcing).supplier_ids));
   const savedSuppliers: Data[] = [];
   for (const [index, item] of (args.suppliers ?? []).entries()) {
@@ -163,7 +171,7 @@ export function saveSourcing(ctx: Context, id: string, body: unknown) {
 
 export function saveDocument(ctx: Context, id: string, body: unknown) {
   const args = parseToolArgs('idea_document', { ...obj(body), idea_id: id });
-  const idea = openIdea(ctx, id);
+  const idea = pickedIdea(ctx, id);
   if (args.kind === 'supplier_enquiry') {
     if (!args.supplier_id) throw invalid('supplier_id', 'supplier_id is required for a supplier_enquiry: one enquiry is addressed to one supplier.');
     const supplier = supplierRow(ctx, args.supplier_id);
@@ -184,7 +192,7 @@ export function saveDocument(ctx: Context, id: string, body: unknown) {
 
 export function saveDemandTest(ctx: Context, id: string, body: unknown) {
   const args = parseToolArgs('idea_demand_test', { ...obj(body), idea_id: id });
-  const idea = openIdea(ctx, id);
+  const idea = pickedIdea(ctx, id);
   const before = obj(idea.demand);
   const postIds = args.post_ids ? [...new Set(args.post_ids)] : arr<string>(before.post_ids);
   for (const [index, postId] of (args.post_ids ?? []).entries()) {

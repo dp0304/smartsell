@@ -316,3 +316,60 @@ test('once every step has a draft, next_for_agent asks for the missing documents
   assert.deepEqual((brief.next_for_agent as Data[]).map(item => [item.document, item.role]), [['decision_brief', 'supervisor']]);
   assert.equal((brief.waiting_for_owner as Data[]).filter(item => item.action === 'review_step').length, 9, 'every draft waits for the owner');
 });
+
+// ---------- E60: the Agent suggests ideas, the owner picks; the owner adds an idea in the web app ----------
+
+test('E60 a suggested idea takes only evidence and scores until the owner shortlists it; a person is never held back', () => {
+  const f = hubFixture();
+  const agent = agentOf(f.ctx);
+  const started = startIdea(agent, { idea: 'A fold-flat silicone slow-feed dog bowl for travel', markets: ['US'], suggested: true }) as Data;
+  const id = String(started.idea_id);
+  assert.equal(started.suggested, true);
+  assert.deepEqual((started.next_for_agent as Data[]).map(item => item.step), ['scan', 'score'], 'nothing past the score is asked for');
+  assert.deepEqual((started.waiting_for_owner as Data[]).map(item => item.action), ['pick_suggestion'], 'picking comes before reviewing any step');
+  const summary = ideasBoard(f.ctx);
+  assert.deepEqual([summary.ideas[0]!.suggested, summary.ideas[0]!.awaiting_pick, summary.supervisor.suggestions_to_pick], [true, true, 1]);
+
+  // Evidence and scores are what the owner picks from.
+  saveResearch(agent, id, { evidence: [{ kind: 'marketplace', title: 'Top 20', finding: 'x', url: 'https://example.com/a' }], scores: { demand: { score: 70, evidence_refs: ['ev1'] } } });
+  for (const write of [
+    () => saveDefinition(agent, id, { concept: { name: 'Bowl', pitch: 'Folds flat', features: ['Silicone'] } }),
+    () => saveEconomics(agent, id, { currency: 'USD', target_price: 22, unit_cost: 4 }),
+    () => saveSourcing(agent, id, { suppliers: [{ name: 'Demo Silicone Co.', kind: 'manufacturer' }] }),
+    () => saveDocument(agent, id, { kind: 'listing', title: 'Listing', markdown: 'Bowl' }),
+    () => saveDemandTest(agent, id, { hypothesis: 'People ask where to buy it' }),
+  ]) assert.equal(code(write), 'IDEA_NOT_SHORTLISTED');
+  assert.equal(ideaDetail(f.ctx, id).concept, null, 'a refused draft saved nothing');
+  // The owner may write on it themselves.
+  assert.equal(code(() => saveEconomics(f.ctx, id, { currency: 'USD', target_price: 22, unit_cost: 4 })), 'NO_ERROR');
+
+  assert.equal(code(() => shortlist(agent, id, { shortlisted: true })), 'HUMAN_REQUIRED', 'an Agent cannot pick its own suggestion');
+  shortlist(f.ctx, id, { shortlisted: true });
+  const picked = ideaDetail(f.ctx, id);
+  assert.deepEqual([picked.suggested, picked.awaiting_pick], [true, false]);
+  assert.ok(!picked.waiting_for_owner_actions.some(item => item.action === 'pick_suggestion'));
+  assert.ok(picked.next_for_agent.some(item => item.step === 'concept'), 'the rest of the steps open up');
+  assert.equal(code(() => saveDefinition(agent, id, { concept: { name: 'Bowl', pitch: 'Folds flat', features: ['Silicone'] } })), 'NO_ERROR');
+  // Taken off the shortlist again, it waits again.
+  shortlist(f.ctx, id, { shortlisted: false });
+  assert.equal(code(() => saveDocument(agent, id, { kind: 'listing', title: 'Listing', markdown: 'Bowl' })), 'IDEA_NOT_SHORTLISTED');
+});
+
+test('E60 at most 10 suggestions wait for the owner; an idea the owner gave is never a suggestion and never counts', () => {
+  const f = hubFixture();
+  const agent = agentOf(f.ctx);
+  const ids = Array.from({ length: 10 }, (_, index) => String((startIdea(agent, { idea: `Suggested product idea number ${index}`, suggested: true }) as Data).idea_id));
+  assert.equal(code(() => startIdea(agent, { idea: 'One suggestion too many', suggested: true })), 'IDEA_SUGGESTION_LIMIT');
+  assert.equal(code(() => startIdea(agent, { idea: 'An idea the owner said out loud' })), 'NO_ERROR', "the owner's own idea is not limited");
+  // What a person types in the web app is theirs, whatever the body says.
+  const typed = startIdea(f.ctx, { idea: 'A quiet ceramic water fountain for cats', suggested: true }) as Data;
+  const detail = ideaDetail(f.ctx, String(typed.idea_id));
+  assert.deepEqual([detail.suggested, detail.awaiting_pick, detail.created_by], [false, false, 'human']);
+  assert.equal(detail.next_for_agent[0]!.step, 'scan', 'the Agent picks it up from the market scan');
+  // Picking one or archiving one makes room.
+  shortlist(f.ctx, ids[0]!, { shortlisted: true });
+  assert.equal(code(() => startIdea(agent, { idea: 'Room for one more suggestion', suggested: true })), 'NO_ERROR');
+  assert.equal(code(() => startIdea(agent, { idea: 'And now it is full again', suggested: true })), 'IDEA_SUGGESTION_LIMIT');
+  decide(f.ctx, ids[1]!, { decision: 'archive' });
+  assert.equal(code(() => startIdea(agent, { idea: 'Room after archiving one', suggested: true })), 'NO_ERROR');
+});

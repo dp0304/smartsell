@@ -16,6 +16,9 @@ export const money = (currency: string | null | undefined, value: number | null 
 /** Owners and admins make the decisions; everyone else reads. */
 export const useCanDecide = () => canSetUp(useViewContext().workspace.role);
 
+/** Who may add an idea (the roles of POST /hub/ideas); reviewers, analysts and viewers read. */
+export const useCanStart = () => ['owner', 'admin', 'manager', 'editor'].includes(useViewContext().workspace.role ?? '');
+
 /** One owner action at a time: pending while it runs, the refusal when it fails. */
 export function useAction() {
   const [pending, setPending] = useState(false);

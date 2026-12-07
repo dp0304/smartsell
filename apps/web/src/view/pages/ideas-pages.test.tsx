@@ -259,3 +259,34 @@ test('English: the same pages read in English', async () => {
   for (const label of ['Approve', 'Return for changes', 'Choose this supplier', 'I sent it myself', 'Record', 'Go', 'No-go', 'Park', 'Archive']) assert.ok(buttons(out).includes(label), label);
   assert.doesNotMatch(text, /草稿，等你看|核准|退回修改|負責角色|還看不出來/, 'no zh-Hant interface text is left on the English page');
 });
+
+// ---------- E60: add an idea in the web app; ideas the assistant suggested wait for the owner's pick ----------
+
+test('E60 board: whoever may write can add an idea themselves, a reader cannot; everyone is told how to ask for ideas', async () => {
+  const owner = await render('board', board());
+  assert.match(owner, /<form[^>]*aria-label="新增想法"/);
+  assert.match(visible(owner), /你的想法（一句話）/);
+  assert.match(visible(owner), /美國\s*歐盟\s*英國/);
+  assert.ok(buttons(owner).includes('新增想法'));
+  assert.match(visible(owner), /還沒有想法？\s*對 AI 助手說「幫我找幾個新品點子」。它會提出最多 5 個點子/);
+  assert.ok(buttons(await render('board', board(), { role: 'editor' })).includes('新增想法'), 'an editor may add an idea (POST /hub/ideas)');
+  const viewer = await render('board', board(), { role: 'viewer' });
+  assert.doesNotMatch(viewer, /aria-label="新增想法"/);
+  assert.match(visible(viewer), /還沒有想法？/);
+});
+
+test('E60 board and detail: a suggested idea is labelled and says it waits for the pick; once shortlisted the note is gone', async () => {
+  const waiting = { suggested: true, awaiting_pick: true, shortlisted: false };
+  const out = visible(await render('board', board({ ideas: [summary(waiting)], supervisor: { active: 1, waiting_for_owner: 0, suggestions_to_pick: 1, overdue: [] } })));
+  assert.match(out, /等你挑的點子\s*1/);
+  assert.match(out, /AI 提議/);
+  assert.match(out, /等你挑：入選後 AI 助手才會繼續/);
+  assert.doesNotMatch(visible(await render('board', board())), /等你挑的點子|AI 提議/, "nothing about suggestions on the owner's own ideas");
+
+  const page = await render('detail', detail({ ...waiting, waiting_for_owner_actions: [{ action: 'pick_suggestion' }] }));
+  assert.match(visible(page), /這是 AI 助手提議的點子。按「加入入選名單」，它才會繼續做後面的步驟；不想做就封存。/);
+  assert.match(visible(page), /這是 AI 助手提議的點子：想做就按「加入入選名單」，不想做就封存/);
+  assert.ok(buttons(page).includes('加入入選名單'));
+  assert.doesNotMatch(visible(await render('detail', detail({ suggested: true, awaiting_pick: false }))), /它才會繼續做後面的步驟/);
+  assert.match(visible(await render('detail', detail(waiting), { lang: 'en' })), /Suggested by AI .*Your assistant suggested this idea\. Add it to the shortlist/);
+});

@@ -31,6 +31,21 @@ export const ideas = {
   below: ['低於門檻', 'Below the rule'] as T,
   demand: ['需求驗證', 'Demand test'] as T,
   shortlisted: ['入選', 'Shortlisted'] as T,
+  suggested: ['AI 提議', 'Suggested by AI'] as T,
+  awaitingPick: ['這是 AI 助手提議的點子。按「加入入選名單」，它才會繼續做後面的步驟；不想做就封存。', 'Your assistant suggested this idea. Add it to the shortlist and it goes on with the next steps; archive it if you do not want it.'] as T,
+  awaitingPickShort: ['等你挑：入選後 AI 助手才會繼續', 'Waiting for your pick: the assistant goes on once it is shortlisted'] as T,
+  toPick: ['等你挑的點子', 'Suggestions to pick'] as T,
+  startTitle: ['新增想法', 'Add an idea'] as T,
+  startHint: ['寫一句話就好。存好之後，對 AI 助手說「繼續做這個新品」，它會從市場調查開始。', 'One sentence is enough. Once it is saved, tell your assistant "continue this product idea" and it starts with the market scan.'] as T,
+  ideaLabel: ['你的想法（一句話）', 'Your idea (one sentence)'] as T,
+  ideaPlaceholder: ['例如：給露營新手用的折疊咖啡濾杯，不用濾紙', 'For example: a folding coffee dripper for first-time campers, no paper filter'] as T,
+  nameLabel: ['名稱（選填）', 'Name (optional)'] as T,
+  categoryLabel: ['類別（選填）', 'Category (optional)'] as T,
+  marketsLabel: ['要賣到哪裡（選填）', 'Where you will sell (optional)'] as T,
+  startButton: ['新增想法', 'Add idea'] as T,
+  findTitle: ['還沒有想法？', 'No idea yet?'] as T,
+  findHint: ['對 AI 助手說「幫我找幾個新品點子」。它會提出最多 5 個點子，每個都附上找到的證據和機會分數。你把想做的按「入選」，它才會繼續做；其他的可以封存。',
+    'Tell your assistant "find me a few product ideas". It suggests up to 5, each with the evidence it found and an opportunity score. Shortlist the ones you want and it goes on with them; archive the rest.'] as T,
   estimate: ['估算', 'Estimate'] as T,
   fromQuote: ['依報價', 'From a quote'] as T,
   incomplete: ['缺成本', 'Cost missing'] as T,
@@ -263,9 +278,11 @@ export const specFieldText: Record<string, T> = {
   packaging: ['包裝', 'Packaging'], branding: ['品牌標示', 'Branding'], quantity: ['首批數量', 'First-order quantity'], timing: ['時程', 'Timing'],
 };
 export const ownerActionText: Record<string, T> = {
+  pick_suggestion: ['這是 AI 助手提議的點子：想做就按「加入入選名單」，不想做就封存', 'Your assistant suggested this idea: add it to the shortlist to go on, or archive it'],
   review_step: ['看過「{step}」的草稿，核准或退回', 'Review the draft of "{step}": approve or return it'],
   send_enquiry: ['讀過並自己寄出詢價信：{title}', 'Read and send the enquiry yourself: {title}'],
   choose_supplier: ['有報價了，選一家供應商（毛利會改用它的報價）', 'Quotes are in: choose a supplier (the margin then uses its quote)'],
   decide: ['做最後決定：做、不做，或先擱著', 'Make the decision: go, no-go or park'],
   reopen: ['這個想法已經結束。要繼續請重新開啟。', 'This idea is closed. Reopen it to continue.'],
 };
+export const marketText: Record<string, T> = { US: ['美國', 'United States'], EU: ['歐盟', 'European Union'], UK: ['英國', 'United Kingdom'] };

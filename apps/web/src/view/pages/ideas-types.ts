@@ -7,6 +7,8 @@ export type DemandVerdict = 'no_test' | 'cannot_tell' | 'wanted' | 'not_wanted';
 
 export interface IdeaSummaryView {
   idea_id: string; name: string; idea: string; category: string | null; markets: string[]; status: IdeaStatus | string; shortlisted: boolean;
+  /** The assistant proposed it; awaiting_pick until the owner shortlists it (E60). */
+  suggested?: boolean; awaiting_pick?: boolean;
   step: { step: IdeaStepKey; status: IdeaStepStatus };
   steps_approved: number; steps_draft: number;
   opportunity_score: number | null; evidence_level: 'none' | 'thin' | 'some' | 'strong'; evidence_count: number;
@@ -23,7 +25,7 @@ export interface IdeaSettingsView { margin_rule: number; currency: string; audie
 
 export interface IdeasBoardView {
   ideas: IdeaSummaryView[]; total: number; truncated: boolean; settings: IdeaSettingsView; suppliers: number;
-  supervisor: { active: number; waiting_for_owner: number; overdue: { idea_id: string; name: string; step: IdeaStepKey; due_on: string | null; with: 'owner' | 'agent' }[] };
+  supervisor: { active: number; waiting_for_owner: number; suggestions_to_pick?: number; overdue: { idea_id: string; name: string; step: IdeaStepKey; due_on: string | null; with: 'owner' | 'agent' }[] };
 }
 
 export interface IdeaStepView {
@@ -63,7 +65,7 @@ export interface DemandView {
   totals: { posts: number; posts_published: number; posts_read: number; views: number | null; engagements: number | null; engagement_rate: number | null;
     intent_owner: number; intent_comments: number; intent: number } | null;
 }
-export interface OwnerAction { action: 'review_step' | 'send_enquiry' | 'choose_supplier' | 'decide' | 'reopen' | string; step?: IdeaStepKey; document_id?: string; title?: string; overdue_since?: string | null }
+export interface OwnerAction { action: 'pick_suggestion' | 'review_step' | 'send_enquiry' | 'choose_supplier' | 'decide' | 'reopen' | string; step?: IdeaStepKey; document_id?: string; title?: string; overdue_since?: string | null }
 export interface AgentAction { step?: IdeaStepKey; document?: string; role: string; role_name: string; tool: string; returned_note?: string; overdue_since?: string | null }
 
 export interface IdeaDetailView extends IdeaSummaryView {
