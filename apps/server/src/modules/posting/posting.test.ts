@@ -137,7 +137,7 @@ test('every hub tool schema is strict all the way down, under 4 KB, without $ref
   assert.equal(schedule.properties.channel_ids.uniqueItems, true);
   assert.equal(schedule.properties.captions.minProperties, 1);
   assert.deepEqual(Object.keys(schedule.properties.captions.properties), ['default', 'x', 'tiktok', 'youtube', 'instagram', 'facebook']);
-  assert.equal(schedule.properties.when.pattern, '^(now|\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})$');
+  assert.equal(schedule.properties.when.pattern, '^(now|next_slot|\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})$');
   assert.ok(!('product_ids' in schedule.properties), 'phase 1 takes no product_ids');
 });
 
@@ -628,4 +628,67 @@ test('F12/E44: an oversized video for a standard X account is blocked at post_sc
   const [unknown] = (await schedule(w, { channel_ids: [w.x.account.id], when: '2026-11-25 12:00' })).posts;
   assert.equal(unknown.status, 'scheduled');
   assert.ok(unknown.warnings.some(warning => warning.code === 'media_spec' && warning.message.startsWith('未取得影片長度與尺寸')), JSON.stringify(unknown.warnings));
+});
+
+// ---------- E62: usual posting times (next_slot), groups and the sign-off ----------
+
+test('E62 next_slot gives each channel its own next free posting time, skipping taken slots, the window and full days', async t => {
+  const w = world();   // 20:00 in Asia/Shanghai
+  t.after(w.restore);
+  assert.equal((await problemOf(schedule(w, { when: 'next_slot' }))).code, 'TIME_SLOTS_NOT_SET');
+  assert.equal(w.ctx.list('publish_target').length, 0, 'nothing is created when one channel has no posting times');
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { time_slots: ['09:00', '20:05', '21:30'] });
+  w.ctx.update(CHANNEL_SETTINGS, w.tiktok.settings.id, { time_slots: ['08:00', '18:00'], timezone: 'America/New_York' });   // 07:00 there now
+  const times = (result: { posts: unknown[] }) => (result.posts as Loose[]).map(post => post.local_time);
+  // X: 20:05 is under 10 minutes away, so 21:30 today. TikTok: 08:00 in its own zone.
+  assert.deepEqual(times(await schedule(w, { when: 'next_slot' })), ['2026-11-24 21:30 Asia/Shanghai', '2026-11-24 08:00 America/New_York']);
+  // The same call again takes the next ones: both slots are now held.
+  const second = await schedule(w, { when: 'next_slot', request_id: 'second-run-0001' });
+  assert.deepEqual(times(second), ['2026-11-25 09:00 Asia/Shanghai', '2026-11-24 18:00 America/New_York']);
+  // A cancelled post frees its slot.
+  await updatePost(w.ctx, second.posts[0]!.post_id, { action: 'cancel' });
+  const xOnly = (extra: Data) => schedulePosts(w.ctx, { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: 'next_slot', ...extra });
+  assert.deepEqual(times(await xOnly({ request_id: 'third-run-00001' })), ['2026-11-25 09:00 Asia/Shanghai']);
+  // The posting window (weekdays 19:00-23:00 here) and the daily cap are respected: 2026-11-25 is a Wednesday.
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { window: { start: '19:00', end: '23:00', days: [1, 2, 3, 4, 5] }, daily_cap: 2 });
+  assert.deepEqual(times(await xOnly({ request_id: 'fourth-run-0001' })), ['2026-11-25 20:05 Asia/Shanghai']);
+  assert.deepEqual(times(await xOnly({ request_id: 'fifth-run-00001' })), ['2026-11-26 20:05 Asia/Shanghai'], 'the 25th already has two posts, the cap');
+  // An exact time still works next to slots, and next_slot takes no timezone of its own.
+  assert.equal(await code(xOnly({ when: '2026-11-27 07:15', request_id: 'sixth-run-00001' })), 'ok');
+  assert.equal((await problemOf(xOnly({ timezone: 'UTC', request_id: 'seventh-run-001' }))).code, 'INVALID_ARGUMENTS');
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { window: { start: '01:00', end: '02:00', days: [1] } });
+  assert.equal((await problemOf(xOnly({ request_id: 'eighth-run-0001' }))).code, 'TIME_SLOTS_FULL', 'no slot falls inside the window');
+});
+
+test('E62 the channel sign-off is appended to a caption once, never to a post without text, and edits keep it', async t => {
+  const w = world();
+  t.after(w.restore);
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { signature: 'makemylure.example #ad' });
+  const result = await schedule(w, { captions: { default: { text: 'New lure', tags: ['fishing'] } } });
+  const text = (postId: string) => (w.ctx.get('content_revision', (w.ctx.get('publish_target', postId) as Loose).variant_revision_id) as Loose).rendered.text;
+  assert.equal(text(result.posts[0]!.post_id), 'New lure #fishing\n\nmakemylure.example #ad');
+  assert.equal(text(result.posts[1]!.post_id), 'New lure #fishing', 'the TikTok channel has no sign-off');
+  assert.deepEqual(result.posts.map(post => post.warnings.some(warning => warning.code === 'signature_appended')), [true, false]);
+  await updatePost(w.ctx, result.posts[0]!.post_id, { action: 'edit_caption', caption: { text: 'Better lure' } });
+  assert.equal(text(result.posts[0]!.post_id), 'Better lure\n\nmakemylure.example #ad');
+  // Already in the caption: not added twice. No caption: no text at all.
+  const own = await schedulePosts(w.ctx, { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: '2026-11-26 09:00', captions: { default: { text: 'See makemylure.example #ad today' } } });
+  assert.equal(text(own.posts[0]!.post_id), 'See makemylure.example #ad today');
+  const bare = await schedulePosts(w.ctx, { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: '2026-11-27 09:00', no_caption: true });
+  assert.equal(text(bare.posts[0]!.post_id), '');
+  // The sign-off counts toward the platform limit (X: 280 weighted).
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { signature: 'x'.repeat(200) });
+  assert.equal((await problemOf(schedulePosts(w.ctx, { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: '2026-11-28 09:00', captions: { default: { text: 'y'.repeat(100) } } }))).code, 'CAPTION_TOO_LONG');
+});
+
+test('E62 channels_list shows posting times, groups and the sign-off, and filters by group', async t => {
+  const w = world();
+  t.after(w.restore);
+  w.ctx.update(CHANNEL_SETTINGS, w.x.settings.id, { time_slots: ['09:00'], groups: ['US', 'Brand A'], signature: 'makemylure.example' });
+  const all = channelsList(w.ctx, {}).channels as unknown as Loose[];
+  assert.deepEqual(all.map(row => [row.provider, row.time_slots, row.groups, row.signature]), [['tiktok', [], [], null], ['x', ['09:00'], ['US', 'Brand A'], 'makemylure.example']]);
+  assert.deepEqual((channelsList(w.ctx, { group: 'us' }).channels as unknown as Loose[]).map(row => row.provider), ['x'], 'the group name is not case-sensitive');
+  assert.deepEqual(channelsList(w.ctx, { group: 'EU' }).channels, []);
+  assert.doesNotThrow(() => parseToolArgs('channels_list', { group: 'US' }));
+  assert.doesNotThrow(() => parseToolArgs('post_schedule', { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: 'next_slot', no_caption: true }));
 });

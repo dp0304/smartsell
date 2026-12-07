@@ -45,7 +45,8 @@ const phoneRef = () => z.string().regex(/^p\d{1,4}$/, { error: 'must be a ref li
 export const toolSchemas = {
   smartsell_overview: z.object({}).strict(),
   machines_list: z.object({ include_offline: z.boolean().default(true) }).strict(),
-  channels_list: z.object({ provider: provider().optional(), machine_id: uuid().optional() }).strict(),
+  channels_list: z.object({ provider: provider().optional(), machine_id: uuid().optional(),
+    group: z.string().min(1).max(30).describe("Only channels the owner put in this group (channels[].groups).").optional() }).strict(),
   channel_check: z.object({ channel_id: uuid(), wait_seconds: z.number().int().min(0).max(40).default(30) }).strict(),
   // Two forms (E47): {path} when the SmartSell relay runs this client (the relay uploads), or {filename, bytes, sha256} for a
   // client that reaches the hub directly: the result's upload.command is one curl PUT that the agent runs on its computer.
@@ -64,7 +65,8 @@ export const toolSchemas = {
   post_schedule: z.object({
     media_ids: z.array(uuid()).min(1).max(10),
     channel_ids: z.array(uuid()).min(1).max(10).meta({ uniqueItems: true }),
-    when: when(),
+    when: z.string().regex(/^(now|next_slot|\d{4}-\d{2}-\d{2} \d{2}:\d{2})$/, { error: "must be 'YYYY-MM-DD HH:mm', 'now' or 'next_slot'" })
+      .describe("Local wall-clock time 'YYYY-MM-DD HH:mm' in `timezone`, 'now', or 'next_slot': each channel's next free posting time the owner set (channels[].time_slots)."),
     timezone: timezone().optional(),
     dst_choice: dstChoice().optional(),
     captions: z.object({ default: caption(true), x: caption(), tiktok: caption(), youtube: caption(), instagram: caption(), facebook: caption() })

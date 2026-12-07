@@ -96,7 +96,7 @@ function defaults(ctx: Context, account: Row, profileKey?: string): Omit<Channel
     social_account_id: account.id, execution_mode: 'browser_auto', approval_mode: 'needs_approval', approval_mode_confirmed_at: null,
     automation_notice_ack: null, risk_ack: null, daily_cap: defaultDailyCap(account.provider), window: null, timezone: workspaceZone(ctx),
     lateness_limit_min: 30, caption_limit: null, chrome_profile_key: profileKey ?? newProfileKey(), platform_defaults,
-    settings_generation: 1, approval_generation: 1,
+    settings_generation: 1, approval_generation: 1, time_slots: [], groups: [], signature: null,
   };
 }
 

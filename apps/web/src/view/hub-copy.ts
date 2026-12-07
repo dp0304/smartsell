@@ -265,6 +265,14 @@ export const hub = {
     latenessHint: ['機器離線或晚到超過這個時間就不補發。最少 2 分鐘（網路延遲與時鐘誤差）。', 'Past this delay the post is not sent late. At least 2 minutes (network delay and clock drift).'],
     // E42: the channel's own time zone, read by its posting window and daily cap.
     timezone: ['時區', 'Time zone'], timezoneHint: ['發布時段與每日上限都用這個時區計算。', 'The posting window and the daily cap use this time zone.'],
+    // E62: usual posting times, groups and the sign-off.
+    routine: ['固定時段、分組與署名', 'Posting times, groups and sign-off'],
+    timeSlots: ['固定發文時段', 'Usual posting times'],
+    timeSlotsHint: ['用逗號分開，例如 09:00, 18:30（最多 12 個）。對 AI 助手說「排到下一個空檔」時，它會用這裡最近一個還沒排貼文的時段。你仍然可以指定其他時間。', 'Separate with commas, for example 09:00, 18:30 (at most 12). When you tell your assistant "use the next free slot", it takes the nearest one here that has no post yet. You can still name any other time.'],
+    groups: ['分組', 'Groups'],
+    groupsHint: ['用逗號分開，例如 美國, 品牌A（最多 10 個）。之後可以對 AI 助手說「發到美國那一組」。', 'Separate with commas, for example US, Brand A (at most 10). You can then tell your assistant "post to the US group".'],
+    signature: ['署名（自動加在每則文案最後）', 'Sign-off (added to the end of every caption)'],
+    signatureHint: ['例如固定的連結或聲明，最多 500 字。沒有文字的貼文不會加；文案裡已經有這段話也不會重複加。留空就是不用。', 'For example a fixed link or disclosure, up to 500 characters. A post without text gets none, and a caption that already contains it is left alone. Leave empty for none.'],
     captionLimit: ['文字上限', 'Caption limit'], captionDefault: ['平台預設', 'Platform default'], xPremium: ['X Premium（25,000 字）', 'X Premium (25,000)'],
     defaults: ['平台預設', 'Platform defaults'], privacy: ['誰可以看', 'Who can view'], allowComment: ['允許留言', 'Allow comments'],
     allowReuse: ['允許內容再利用（合拍與拼接）', 'Allow reuse of content (Duet and Stitch)'], commercial: ['商業內容揭露', 'Commercial content disclosure'],

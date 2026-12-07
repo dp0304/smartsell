@@ -307,3 +307,29 @@ test('E42: a channel keeps a zone the owner chose; channels still on the old wor
     assert.equal(settings(x.id).settings_generation, generation);
   } finally { restore(); }
 });
+
+test('E62 settings accept posting times, groups and a sign-off, tidy them, and refuse bad values', () => {
+  const { run, x, fails } = memory();
+  const result = run('hub_channels_update_settings', { id: x.id }, { time_slots: ['18:30', '09:00'], groups: [' US ', 'Brand A'], signature: '  makemylure.example  ' }, { expectedVersion: 1 });
+  const saved = result.settings as unknown as { time_slots: string[]; groups: string[]; signature: string | null; version: number; settings_generation: number };
+  assert.deepEqual([saved.time_slots, saved.groups, saved.signature], [['09:00', '18:30'], ['US', 'Brand A'], 'makemylure.example']);
+  assert.deepEqual(result.changed_fields, ['time_slots', 'groups', 'signature']);
+  const cleared = run('hub_channels_update_settings', { id: x.id }, { time_slots: [], groups: [], signature: '' }, { expectedVersion: saved.version }).settings as unknown as typeof saved;
+  assert.deepEqual([cleared.time_slots, cleared.groups, cleared.signature], [[], [], null]);
+  const issues = (body: Record<string, unknown>) => {
+    let paths: string[] = [];
+    assert.throws(() => run('hub_channels_update_settings', { id: x.id }, body, { expectedVersion: cleared.version }), (error: Problem) => {
+      assert.equal(error.code, 'INVALID_ARGUMENTS');
+      paths = (error.details!.issues as { path: string }[]).map(issue => issue.path.split('.')[0]!);
+      return true;
+    });
+    return [...new Set(paths)].sort();
+  };
+  assert.deepEqual(issues({ time_slots: ['25:00'], groups: ['a,b'], signature: 'x'.repeat(501) }), ['groups', 'signature', 'time_slots']);
+  assert.deepEqual(issues({ time_slots: ['09:00', '09:00'] }), ['time_slots']);
+  assert.deepEqual(issues({ time_slots: Array.from({ length: 13 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`) }), ['time_slots']);
+  assert.deepEqual(issues({ groups: ['US', 'us'] }), ['groups']);
+  assert.deepEqual(issues({ groups: Array.from({ length: 11 }, (_, index) => `g${index}`) }), ['groups']);
+  assert.deepEqual(issues({ signature: 7 }), ['signature']);
+  void fails;
+});

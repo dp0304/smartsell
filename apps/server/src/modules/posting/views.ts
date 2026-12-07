@@ -116,9 +116,12 @@ function remoteView(ctx: Context, machineId: string) {
   };
 }
 
-export function channelsList(ctx: Context, filter: { provider?: string; machine_id?: string }) {
+export function channelsList(ctx: Context, filter: { provider?: string; machine_id?: string; group?: string }) {
+  const group = filter.group?.trim().toLowerCase();
+  const extras = (channelId: string) => { const settings = channelSettingsOrDefault(ctx, channelId); return { time_slots: settings.time_slots ?? [], groups: settings.groups ?? [], signature: settings.signature ?? null }; };
   return {
-    channels: channelSummaries(ctx, { machine_id: filter.machine_id }).filter(channel => !filter.provider || mcpProvider(channel.provider) === filter.provider).map(channel => ({
+    channels: channelSummaries(ctx, { machine_id: filter.machine_id }).filter(channel => !filter.provider || mcpProvider(channel.provider) === filter.provider)
+      .filter(channel => !group || extras(channel.channel_id).groups.some(name => name.toLowerCase() === group)).map(channel => ({
       channel_id: channel.channel_id, provider: mcpProvider(channel.provider), handle: atHandle(channel.handle), display_name: channel.display_name,
       machine: channel.machine ? { machine_id: channel.machine.id, name: channel.machine.name, online: channel.machine.online } : null,
       login: { state: channel.login.state, checked_at: channel.login.checked_at },
@@ -127,6 +130,8 @@ export function channelsList(ctx: Context, filter: { provider?: string; machine_
       window: channel.window, timezone: channel.timezone, lateness_limit_min: channel.lateness_limit_min,
       // E53: the caption limit post_schedule checks for this channel (X weighted, TikTok UTF-16).
       caption: captionLimitFor(mcpProvider(channel.provider), channelSettingsOrDefault(ctx, channel.channel_id).caption_limit),
+      // E62: the owner's usual posting times (for when: "next_slot"), group labels, and the sign-off post_schedule appends to captions.
+      ...extras(channel.channel_id),
       pause: pauseCompact(channel.pause),
       can_schedule: channel.can_schedule, blockers: channel.blockers, web_url: channel.web_url,
     })),

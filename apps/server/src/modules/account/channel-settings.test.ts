@@ -50,7 +50,7 @@ test('ensureChannelSettings creates the §3.3 defaults per provider in the works
     id: undefined, version: 1, created_at: undefined, updated_at: undefined, social_account_id: x.social_account_id,
     execution_mode: 'browser_auto', approval_mode: 'needs_approval', approval_mode_confirmed_at: null, automation_notice_ack: null, risk_ack: null,
     daily_cap: 10, window: null, timezone: 'Asia/Shanghai', lateness_limit_min: 30, caption_limit: null, chrome_profile_key: undefined,
-    platform_defaults: { x: { reply_settings: 'everyone' } }, settings_generation: 1, approval_generation: 1,
+    platform_defaults: { x: { reply_settings: 'everyone' } }, settings_generation: 1, approval_generation: 1, time_slots: [], groups: [], signature: null,
   });
   assert.match(x.chrome_profile_key, /^ch-[0-9a-f]{12}$/);
   assert.equal(ensureChannelSettings(ctx, x.social_account_id).id, x.id, 'idempotent');

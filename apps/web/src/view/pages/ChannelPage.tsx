@@ -199,7 +199,12 @@ function SettingsForm({ channel }: { channel: ChannelDetail }) {
   const window: PublishWindow | null = draft.window;
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) => { setDraft(current => ({ ...current, [key]: value })); setError(undefined); };
   const setTikTok = (patch: Partial<TikTokDefaults>) => set('platform_defaults', { ...draft.platform_defaults, tiktok: { ...defaults, ...patch } });
-  const fields = (['execution_mode', 'approval_mode', 'daily_cap', 'window', 'timezone', 'lateness_limit_min', 'caption_limit', 'platform_defaults'] as const)
+  // E62: the two lists are typed as comma-separated text; the hub checks the format and answers with the field at fault.
+  const [slotsText, setSlotsText] = useState((initial.time_slots ?? []).join(', '));
+  const [groupsText, setGroupsText] = useState((initial.groups ?? []).join(', '));
+  useEffect(() => { setSlotsText((initial.time_slots ?? []).join(', ')); setGroupsText((initial.groups ?? []).join(', ')); }, [initial.version, initial.id]);
+  const tokens = (text: string, separator: RegExp) => text.split(separator).map(item => item.trim()).filter(Boolean);
+  const fields = (['execution_mode', 'approval_mode', 'daily_cap', 'window', 'timezone', 'lateness_limit_min', 'caption_limit', 'platform_defaults', 'time_slots', 'groups', 'signature'] as const)
     .filter(key => !same(draft[key], initial[key]) || (key === 'approval_mode' && !initial.approval_mode_confirmed_at));
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -251,6 +256,18 @@ function SettingsForm({ channel }: { channel: ChannelDetail }) {
             <input type="checkbox" checked={window.days.includes(day)} onChange={event => set('window', { ...window, days: event.target.checked ? [...window.days, day].sort() : window.days.filter(item => item !== day) })} />{l(label)}</label>)}</div>
         </div>}
       </fieldset>
+    </Section>
+    <Section title={l(hub.channels.routine)}>
+      <label className="hub-field">{l(hub.channels.timeSlots)} <small className="muted">({draft.timezone})</small>
+        <input type="text" inputMode="numeric" placeholder="09:00, 18:30" value={slotsText} onChange={event => { setSlotsText(event.target.value);
+          set('time_slots', tokens(event.target.value, /[,，、\s]+/).map(slot => /^\d:\d\d$/.test(slot) ? `0${slot}` : slot)); }} />
+        <small className="muted">{l(hub.channels.timeSlotsHint)}</small></label>
+      <label className="hub-field">{l(hub.channels.groups)}
+        <input type="text" value={groupsText} onChange={event => { setGroupsText(event.target.value); set('groups', tokens(event.target.value, /[,，、]+/)); }} />
+        <small className="muted">{l(hub.channels.groupsHint)}</small></label>
+      <label className="hub-field">{l(hub.channels.signature)}
+        <textarea rows={3} maxLength={500} value={draft.signature ?? ''} onChange={event => set('signature', event.target.value ? event.target.value : null)} />
+        <small className="muted">{l(hub.channels.signatureHint)}</small></label>
     </Section>
     <Section title={l(hub.channels.defaults)}>
       {tiktok ? <div className="hub-form-grid">

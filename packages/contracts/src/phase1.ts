@@ -65,6 +65,8 @@ export interface ChannelSettingsRecord {
   daily_cap: number; window: PublishWindow | null; timezone: string; lateness_limit_min: number;
   caption_limit: number | null; chrome_profile_key: string; platform_defaults: PlatformDefaults;
   settings_generation: number; approval_generation: number;
+  // E62: the owner's usual posting times ('HH:mm' in `timezone`), group labels and sign-off. Rows made before E62 lack them.
+  time_slots?: string[]; groups?: string[]; signature?: string | null;
   // 帳號的暫停一律用 pause_switch（scope_type='social_account'），這裡沒有 paused 欄位
 }
 export type LoginState = 'unknown' | 'checking' | 'verified' | 'login_required' | 'identity_mismatch' | 'challenge';

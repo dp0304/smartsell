@@ -28,7 +28,12 @@ const ACTIVE_JOB_STATUSES: readonly WorkerJobStatus[] = ['claimed', 'ready', 'ru
 
 /** E38: the smallest lateness limit, in minutes (settings PATCH, its JSON schema and the channel page input). */
 export const LATENESS_MIN = 2;
-export const SETTINGS_FIELDS = ['execution_mode', 'approval_mode', 'daily_cap', 'window', 'timezone', 'lateness_limit_min', 'caption_limit', 'platform_defaults'] as const;
+export const SETTINGS_FIELDS = ['execution_mode', 'approval_mode', 'daily_cap', 'window', 'timezone', 'lateness_limit_min', 'caption_limit', 'platform_defaults',
+  // E62: usual posting times, group labels and the sign-off appended to captions.
+  'time_slots', 'groups', 'signature'] as const;
+export const TIME_SLOTS_MAX = 12;
+export const GROUPS_MAX = 10;
+export const SIGNATURE_MAX = 500;
 type SettingsField = typeof SETTINGS_FIELDS[number];
 
 function channel(ctx: Context, id: string) {
@@ -123,6 +128,26 @@ export function parseSettingsPatch(body: Data, provider: string): Partial<Pick<C
   }
   if ('window' in body) patch.window = parseWindow(issues, body.window);
   if ('platform_defaults' in body) patch.platform_defaults = parseDefaults(issues, body.platform_defaults, provider);
+  if ('time_slots' in body) {
+    const slots = Array.isArray(body.time_slots) ? body.time_slots : [];
+    if (!Array.isArray(body.time_slots) || slots.length > TIME_SLOTS_MAX || slots.some(slot => typeof slot !== 'string' || !hhmm.test(slot)) || new Set(slots).size !== slots.length) {
+      issues.push({ path: 'time_slots', message: `需為最多 ${TIME_SLOTS_MAX} 個不重複的 HH:mm` });
+    }
+    patch.time_slots = [...slots].sort();
+  }
+  if ('groups' in body) {
+    const groups = Array.isArray(body.groups) ? body.groups.map(group => typeof group === 'string' ? group.trim() : group) : [];
+    if (!Array.isArray(body.groups) || groups.length > GROUPS_MAX || groups.some(group => typeof group !== 'string' || !group || group.length > 30 || /[\n\r,，]/.test(group)) ||
+      new Set(groups.map(group => String(group).toLowerCase())).size !== groups.length) {
+      issues.push({ path: 'groups', message: `需為最多 ${GROUPS_MAX} 個不重複的分組名稱（每個 1–30 字，不含逗號）` });
+    }
+    patch.groups = groups;
+  }
+  if ('signature' in body) {
+    const signature = typeof body.signature === 'string' ? body.signature.trim() : body.signature;
+    if (signature !== null && (typeof signature !== 'string' || signature.length > SIGNATURE_MAX)) issues.push({ path: 'signature', message: `需為最多 ${SIGNATURE_MAX} 字的文字，或 null` });
+    patch.signature = signature === '' ? null : signature;
+  }
   if (issues.length) throw invalid(issues);
   return patch as Partial<Pick<ChannelSettingsRecord, SettingsField>>;
 }
@@ -273,6 +298,8 @@ export const channelOperations: Operation[] = [
       daily_cap: { type: 'integer', minimum: 1, maximum: 50 }, lateness_limit_min: { type: 'integer', minimum: LATENESS_MIN, maximum: 240 },
       caption_limit: { type: ['integer', 'null'], minimum: 1, maximum: 25000 }, timezone: { type: 'string' },
       window: { type: ['object', 'null'] }, platform_defaults: { type: 'object' },
+      time_slots: { type: 'array', maxItems: TIME_SLOTS_MAX, items: { type: 'string' } }, groups: { type: 'array', maxItems: GROUPS_MAX, items: { type: 'string' } },
+      signature: { type: ['string', 'null'], maxLength: SIGNATURE_MAX + 100 },
     }) },
     run: humanOnly('hub_channels_update_settings', (ctx, input) => updateSettings(ctx, input.params.id!, input.body, input.expectedVersion)),
   },

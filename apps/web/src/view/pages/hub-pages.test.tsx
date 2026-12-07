@@ -480,3 +480,20 @@ test('E46: the setup wizard warns when Tailscale Funnel exposes the hub', async 
   client.setQueryData(['hub-info'], { development: false, info: { public_origin: 'https://hub.example.ts.net', tailscale: { serve_ok: true, funnel_on: false, funnel_warning: null } } });
   assert.doesNotMatch(renderToStaticMarkup(<QueryClientProvider client={client}><ViewLang lang="zh"><Localized><HubAddress /></Localized></ViewLang></QueryClientProvider>), /公開到網際網路/);
 });
+
+test('E62 channel page: usual posting times, groups and the sign-off are in the settings form with what they do', async () => {
+  const routine = { ...channel, settings: { ...channel.settings, time_slots: ['09:00', '18:30'], groups: ['美國', '品牌A'], signature: 'makemylure.example' } };
+  const reads = { '/views/channels/c-1': routine, '/views/machines': [machine], '/views/media/recent': [] };
+  const out = await render('/channels/c-1', reads);
+  assert.match(out, /固定時段、分組與署名/);
+  assert.match(out, /固定發文時段[\s\S]*?<input type="text"[^>]*value="09:00, 18:30"/);
+  assert.match(out, /分組[\s\S]*?<input type="text"[^>]*value="美國, 品牌A"/);
+  assert.match(out, /署名[\s\S]*?<textarea[^>]*>makemylure\.example<\/textarea>/);
+  assert.match(visible(out), /排到下一個空檔/);
+  assert.match(visible(out), /沒有文字的貼文不會加/);
+  const english = visible(await render('/channels/c-1', reads, 'en'));
+  assert.match(english, /Usual posting times/);
+  assert.match(english, /Sign-off \(added to the end of every caption\)/);
+  // A channel saved before E62 has none of the three fields and still renders.
+  assert.match(await render('/channels/c-1', { ...reads, '/views/channels/c-1': channel }), /固定發文時段/);
+});

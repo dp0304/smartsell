@@ -19,7 +19,7 @@ const REQUEST = 'posting_request';
 const REPLAY_MS = 15 * 60_000;
 const KEEP_MS = 24 * 3_600_000;
 /** Warnings made by the scheduling call itself (Appendix C.4); precheck risks and machine warnings are recomputed on replay. */
-const SCHEDULE_WARNINGS = ['caption_empty', 'caption_title_ignored', 'login_check_unavailable'];
+const SCHEDULE_WARNINGS = ['caption_empty', 'caption_title_ignored', 'login_check_unavailable', 'signature_appended'];
 
 type ScheduleArgs = ToolArgs<'post_schedule'>;
 type Caption = NonNullable<NonNullable<ScheduleArgs['captions']>['default']>;
@@ -56,6 +56,63 @@ export function resolveWhen(ctx: Context, when: string, zone: string, dstChoice?
   return { scheduled_at: resolved.scheduled_at, zone,
     fields: { schedule_kind: 'exact', local_scheduled_at: local, schedule_tz: zone, ...(dstChoice ? { dst_choice: dstChoice } : {}) } };
 }
+
+// ---------- Time slots and sign-off (E62) ----------
+
+/** Posts that still hold their time on a channel (a cancelled, failed, missed or rejected post frees its slot). */
+const FREED = new Set(['cancelled', 'cancelling', 'failed', 'missed', 'rejected']);
+const SLOT_LEAD_MS = 10 * 60_000;
+const SLOT_DAYS = 30;
+const dayText = (ms: number, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+/** 1 (Monday) to 7 for a calendar date. */
+const weekday = (date: string) => ((new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7) + 1;
+function inWindow(window: { start: string; end: string; days: number[] } | null | undefined, date: string, slot: string) {
+  if (!window) return true;
+  if (!window.days.includes(weekday(date))) return false;
+  return window.start < window.end ? slot >= window.start && slot < window.end : slot >= window.start || slot < window.end;
+}
+
+/**
+ * `when: "next_slot"`: the channel's next posting time the owner set that is at least 10 minutes away, inside the channel's
+ * posting window, on a day below its daily cap, and not already taken by another post of that channel.
+ */
+export function nextSlot(ctx: Context, account: Row): ResolvedTime {
+  const settings = ensureChannelSettings(ctx, account.id);
+  const slots = settings.time_slots ?? [];
+  const zone = validZone(settings.timezone) ? settings.timezone : workspaceZone(ctx);
+  const held = ctx.list(TARGET).filter(row => row.social_account_id === account.id && typeof row.scheduled_at === 'string' && !FREED.has(String(row.plan_status)) && !FREED.has(String(row.status)));
+  const taken = new Set(held.map(row => Math.floor(time(String(row.scheduled_at)) / 60_000)));
+  const perDay = new Map<string, number>();
+  for (const row of held) { const day = dayText(time(String(row.scheduled_at)), zone); perDay.set(day, (perDay.get(day) ?? 0) + 1); }
+  const earliest = time(ctx.now) + SLOT_LEAD_MS;
+  for (let offset = 0; offset <= SLOT_DAYS && slots.length; offset++) {
+    const date = dayText(time(ctx.now) + offset * 86_400_000, zone);
+    if ((perDay.get(date) ?? 0) >= settings.daily_cap) continue;
+    for (const slot of slots) {
+      if (!inWindow(settings.window, date, slot)) continue;
+      const local = `${date}T${slot}`;
+      let at: string;
+      // A slot that does not exist or happens twice that day (clock change) is skipped rather than guessed.
+      try { at = resolveLocal(local, zone).scheduled_at; } catch (error) { if (problemCode(error)) continue; throw error; }
+      if (time(at) < earliest || taken.has(Math.floor(time(at) / 60_000))) continue;
+      return { scheduled_at: at, zone, fields: { schedule_kind: 'exact', local_scheduled_at: local, schedule_tz: zone } };
+    }
+  }
+  throw problem(409, slots.length ? 'TIME_SLOTS_FULL' : 'TIME_SLOTS_NOT_SET', slots.length
+    ? `Channel ${account.id} has no free posting time in the next ${SLOT_DAYS} days (its slots are taken, outside its posting window, or the days are at the daily cap). Pass an exact time, or ask the owner to add slots.`
+    : `Channel ${account.id} has no posting times set, so next_slot cannot pick one. Pass an exact time, or ask the owner to set posting times on the channel page.`, {
+    channel_ids: [account.id], web_url: webUrl(ctx, 'channel', account.id),
+    owner_message: slots.length ? '這個帳號接下來 30 天的固定發文時段都排滿了（或不在發文時段、已達每日上限）。請指定時間，或到帳號頁增加時段。' : '這個帳號還沒有設定固定發文時段。請到帳號頁設定，或直接指定時間。',
+  });
+}
+
+/** The owner's sign-off for this channel, appended to a caption that does not already contain it. Never added to a post without text. */
+export function withSignature(ctx: Context, account: Row, rendered: string): { body: string; appended: boolean } {
+  const signature = ensureChannelSettings(ctx, account.id).signature?.trim();
+  if (!rendered || !signature || rendered.includes(signature)) return { body: rendered, appended: false };
+  return { body: `${rendered}\n\n${signature}`, appended: true };
+}
+export const SIGNATURE_WARNING: PostWarning = { code: 'signature_appended', message: "The owner's sign-off for this channel was added to the end of the caption." };
 
 // ---------- Channels and media ----------
 
@@ -185,13 +242,21 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
   if (args.cover_media_id) assertCoverChannels(accounts);
   const cover = args.cover_media_id ? coverItem(resolveCover(ctx, args.cover_media_id)) : undefined;
   const zone = args.timezone ?? workspaceZone(ctx);
-  const when = resolveWhen(ctx, args.when, zone, args.dst_choice);
+  // E62: next_slot is resolved per channel (each has its own posting times); every other form is one time for all.
+  const slotted = args.when === 'next_slot';
+  if (slotted && (args.timezone || args.dst_choice)) {
+    throw invalidArguments([{ path: 'when', code: 'invalid', message: "when: 'next_slot' uses each channel's own time zone; do not pass timezone or dst_choice with it" }]);
+  }
+  const times = new Map(accounts.map(account => [account.id, slotted ? nextSlot(ctx, account) : undefined]));
+  const shared = slotted ? undefined : resolveWhen(ctx, args.when, zone, args.dst_choice);
+  const whenFor = (account: Row) => times.get(account.id) ?? shared!;
 
   const captions = new Map<string, { body: string; warnings: PostWarning[]; title?: string }>();
   for (const account of accounts) {
     const chosen = chosenCaption(args, account);
-    const rendered = chosen ? renderCaption(chosen.text, chosen.tags ?? []) : '';
-    const warnings: PostWarning[] = [];
+    const signed = withSignature(ctx, account, chosen ? renderCaption(chosen.text, chosen.tags ?? []) : '');
+    const rendered = signed.body;
+    const warnings: PostWarning[] = signed.appended ? [SIGNATURE_WARNING] : [];
     // Never invented: without an owner-given caption the post goes out without text (§7.2.6).
     if (!rendered) warnings.push({ code: 'caption_empty', message: 'Scheduled without text because no caption was given.' });
     if (chosen?.title && mcpProvider(account.provider) !== 'youtube') warnings.push({ code: 'caption_title_ignored', message: 'title is used by YouTube only; it was ignored for this channel.' });
@@ -233,7 +298,7 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
     const login = loginCheck(ctx, account);
     const caption = captions.get(account.id)!;
     const values = targetValues(ctx, {
-      social_account_id: account.id, content_variant_id: variantId, ...when.fields,
+      social_account_id: account.id, content_variant_id: variantId, ...whenFor(account).fields,
       late_policy: 'skip', grace_minutes: settings.lateness_limit_min, visibility: 'public', operation: 'publish',
     });
     const target = createTarget(ctx, values, {
@@ -247,7 +312,7 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
   }
   const result: ScheduleResult = {
     content_id: contentIds[0]!, ...(contentIds.length > 1 && { content_ids: contentIds }), replayed: false, posts,
-    web_url: webUrl(ctx, 'calendar', posts[0]!.post_id, when.scheduled_at),
+    web_url: webUrl(ctx, 'calendar', posts[0]!.post_id, whenFor(accounts[0]!).scheduled_at),
   };
   ctx.create(REQUEST, { dedupe_key: key, args_hash: argsHash, request_id: args.request_id ?? null, actor_id: ctx.actorId,
     credential_id: agentCredential(ctx) ?? null, target_ids: posts.map(post => post.post_id), result });

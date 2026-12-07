@@ -28,7 +28,7 @@ const descriptions: Record<HubToolName, string> = {
     + 'Whether a post waits for the owner shows in its approval and owner_action. '
     + "The result's rules are SmartSell's operating rules for you; follow them.",
   machines_list: "List the owner's machines (Workers): online, paused, warnings, the channels on each machine, queue counts and the next job.",
-  channels_list: 'List channels (social accounts) with channel_id, machine, login state, mode (auto/assist/draft/owner; draft = the Worker saves a TikTok draft, the owner posts it), approval (direct/needs_approval), limits and the blockers that stop scheduling.',
+  channels_list: 'List channels (social accounts) with channel_id, machine, login state, mode (auto/assist/draft/owner; draft = the Worker saves a TikTok draft, the owner posts it), approval (direct/needs_approval), limits, the blockers that stop scheduling, and the posting times (time_slots), group labels (groups; filter with group) and sign-off (signature) the owner set.',
   channel_check: "Check a channel's login on its machine. Creates or reuses one login check and waits up to wait_seconds. status: done, pending (read it later with task_get) or machine_offline (runs when the machine is back).",
   media_upload: 'Upload a video or image and get a media_id for post_schedule; the file never passes through you. Relay form {path}: the SmartSell relay on this computer streams it (resumable, SHA-256 checked). '
     + `Direct form {filename, bytes, sha256} when your client reaches the hub without the relay: run the returned upload.command (one curl PUT) on this computer with <path> replaced by the absolute path inside its single quotes, writing any ' in the path as '\\'' (PowerShell: ''), then call media_upload again with the same values to read the status. `
@@ -37,6 +37,7 @@ const descriptions: Record<HubToolName, string> = {
   post_schedule: "Schedule one post to one or more channels in ONE call. Times are local wall-clock in `timezone` (default: the workspace time zone). Each channel gets its own post_id. Never invent captions. "
     + 'If the owner gave no caption or hashtags, ask once whether to post without text; send no_caption: true only after the owner said so. '
     + "The owner's channel settings decide approval and which machine posts. Afterwards report each post's local time, machine, status and web_url. "
+    + 'when "next_slot" gives each channel its next free posting time the owner set (channels_list time_slots). A channel with a signature gets it appended to the caption (warning signature_appended): tell the owner; never to a post without text. '
     + 'cover_media_id (TikTok only): an image from media_upload as the video cover. If owner_action is post_draft, the Worker saves a TikTok draft and the owner posts it there. '
     // E53: the per-platform caption rules, where the model writes the captions (WorkBuddy drops the server instructions, E48).
     + CAPTION_RULES_SHORT,
@@ -209,7 +210,7 @@ export function createHubTools(deps: HubToolDeps) {
         // Some clients (WorkBuddy) never show the server instructions to their model, so the first call carries them too.
         case 'smartsell_overview': return deps.read(principal, ctx => ({ rules: hubInstructions, ...overview(ctx) }));
         case 'machines_list': return deps.read(principal, ctx => machinesList(ctx, args.include_offline !== false));
-        case 'channels_list': return deps.read(principal, ctx => channelsList(ctx, { provider: args.provider as string | undefined, machine_id: args.machine_id as string | undefined }));
+        case 'channels_list': return deps.read(principal, ctx => channelsList(ctx, { provider: args.provider as string | undefined, machine_id: args.machine_id as string | undefined, group: args.group as string | undefined }));
         case 'posts_list': return deps.read(principal, ctx => listAgentPosts(ctx, args as unknown as Parameters<typeof listAgentPosts>[1]));
         case 'post_get': return deps.read(principal, ctx => {
           const target = ctx.list(TARGET).find(row => row.id === args.post_id);
