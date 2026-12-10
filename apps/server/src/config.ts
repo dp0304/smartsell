@@ -266,7 +266,8 @@ export function configuration(env: NodeJS.ProcessEnv = process.env) {
   }
   const privateLoopback = !production && identityDeployment === 'private' && loopbackHost(host) &&
     publicUrl.protocol === 'http:' && loopbackHost(publicUrl.hostname);
-  const localSetupOrigins = privateLoopback && env.SMARTSELL_LOCAL_SETUP === '1' ? new Set([publicUrl.origin]) : undefined;
+  const tailnetSetup = hub && tailnetDirect(env, publicUrl, host);
+  const localSetupOrigins = (privateLoopback && env.SMARTSELL_LOCAL_SETUP === '1') || tailnetSetup ? new Set([publicUrl.origin]) : undefined;
   const hubDirectory = hub ? resolve(env.SMARTSELL_HUB_DIR || defaultHubDir()) : undefined;
   const uploadLimit = maxUploadBytes(env, hub);
   const statePath = resolve(env.SMARTSELL_DATA_FILE ?? (hubDirectory ? join(hubDirectory, 'smartsell.sqlite') : resolve(root, '.local/smartsell.sqlite')));
@@ -274,6 +275,7 @@ export function configuration(env: NodeJS.ProcessEnv = process.env) {
     mode, hub,
     production, port, host, databaseUrl, backgroundDatabaseUrl, setupToken, secret, generatedSecret: !env.APP_SECRET, portalOrigin, portalCustomOrigins, portalAssertionKey, origins, origin: publicUrl.origin, identityDeployment: identityDeployment as 'private' | 'saas', identityKey,
     localSetupOrigins,
+    tailnetSetup,
     hubDirectory,
     workerDownloadDirectory: env.SMARTSELL_WORKER_DOWNLOAD_DIR ? resolve(env.SMARTSELL_WORKER_DOWNLOAD_DIR)
       : hubDirectory ? join(hubDirectory, 'worker-downloads')

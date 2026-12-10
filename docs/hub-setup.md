@@ -146,6 +146,8 @@ https://hub.tail1234.ts.net/setup#setup-token=<64 位十六進位>
    HOST=100.94.249.83 SMARTSELL_HUB_TAILNET_HTTP=1 pnpm hub
    ```
 
+這種模式下，第一次建立擁有者帳號**不需要設定金鑰**：直接用任何一台 tailnet 內的電腦打開 `http://<Tailscale 位址>:3401/setup` 就能建立（tailnet 外的連線仍然要金鑰）。網頁在 http 下缺少的 `crypto.randomUUID` 由網頁自己補上。
+
 規則：`HOST` 必須和 `PUBLIC_ORIGIN` 是**同一個** Tailscale 位址（`100.64.0.0/10`），而且要帶連接埠；`0.0.0.0`、`127.0.0.1`、區網位址或 `.ts.net` 名稱都會被拒絕（`HUB_TAILNET_HTTP_INVALID`），因為 `0.0.0.0` 會讓同一個區網的任何人連到中樞。Worker 只對 Tailscale 位址與本機接受 `http://`，其他 `http://` 位址一律拒絕配對。Tailscale 位址固定不變，除非這台機器從 tailnet 移除後重新加入；位址變了，所有 Worker 要重新配對。
 
 ## 3. 安裝為服務：`pnpm hub:service install`（在中樞上）

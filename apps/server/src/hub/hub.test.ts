@@ -847,3 +847,17 @@ test('E63 a hub may listen directly on its Tailscale address over http only when
   hubCode(hubEnv({ ...direct, PUBLIC_ORIGIN: 'http://100.94.249.84:3401' }), 'HUB_TAILNET_HTTP_INVALID');
   hubCode(hubEnv({ ...direct, PUBLIC_ORIGIN: 'http://hub.tail1234.ts.net:3401' }), 'HUB_TAILNET_HTTP_INVALID');
 });
+
+test('E63 on its Tailscale address the hub takes first-run setup from tailnet devices without the setup token', async () => {
+  const { setupRequirements } = await import('../setup-policy.ts');
+  const direct = configuration(hubEnv({ SMARTSELL_HUB_TAILNET_HTTP: '1', HOST: '100.94.249.83', PUBLIC_ORIGIN: 'http://100.94.249.83:3401' }));
+  assert.equal(direct.tailnetSetup, true);
+  const request = (peer: string, origin = 'http://100.94.249.83:3401', host = '100.94.249.83:3401') =>
+    ({ method: 'POST', raw: { socket: { remoteAddress: peer } }, headers: { host, origin } }) as never;
+  assert.deepEqual(setupRequirements(request('100.110.119.3'), direct), { token_required: false, password_min_length: 12 });
+  assert.equal(setupRequirements(request('192.168.1.20'), direct).token_required, true, 'a device outside the tailnet still needs the token');
+  assert.equal(setupRequirements(request('100.110.119.3', 'http://evil.example'), direct).token_required, true, 'another site cannot set up the hub');
+  const normal = configuration(hubEnv({}));
+  assert.equal(normal.tailnetSetup, false);
+  assert.equal(setupRequirements(request('100.110.119.3', 'https://hub.tail1234.ts.net', 'hub.tail1234.ts.net'), normal).token_required, true);
+});

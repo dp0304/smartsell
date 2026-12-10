@@ -1,3 +1,4 @@
+import './random-uuid';
 import { compatibilityPath, sharedWorkspacePath } from './workspace-entry-paths';
 import './aurora-theme.css';
 

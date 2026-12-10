@@ -1,6 +1,12 @@
 import type { FastifyRequest } from 'fastify';
 
-export type SetupPolicy = { setupToken?: string; localSetupOrigins?: ReadonlySet<string> };
+import { tailnetAddress } from '../../../packages/contracts/src/tailnet.ts';
+
+/**
+ * `tailnetSetup` (E63): a hub listening directly on its Tailscale address accepts first-run setup from any device in the
+ * tailnet without the setup token, the same way a loopback development server accepts it from this computer.
+ */
+export type SetupPolicy = { setupToken?: string; localSetupOrigins?: ReadonlySet<string>; tailnetSetup?: boolean };
 
 export function loopbackHost(host: string) {
   return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(host);
@@ -23,7 +29,8 @@ export const DEFAULT_PASSWORD_MIN = 12;
 function localSetupRequest(request: FastifyRequest, policy: SetupPolicy) {
   if (!policy.localSetupOrigins?.size) return false;
   const peer = request.raw.socket.remoteAddress;
-  if (!peer || (!loopbackHost(peer) && peer !== '::ffff:127.0.0.1')) return false;
+  const tailnetPeer = !!policy.tailnetSetup && !!peer && tailnetAddress(peer.replace(/^::ffff:/, ''));
+  if (!peer || (!loopbackHost(peer) && peer !== '::ffff:127.0.0.1' && !tailnetPeer)) return false;
   const { host, origin, forwarded } = request.headers;
   if (!host || forwarded !== undefined || Object.keys(request.headers).some(name => name.startsWith('x-forwarded-')) ||
     request.headers['sec-fetch-site'] === 'cross-site') return false;
@@ -35,8 +42,8 @@ function localSetupRequest(request: FastifyRequest, policy: SetupPolicy) {
 export function setupRequirements(request: FastifyRequest, policy: SetupPolicy) {
   const local = localSetupRequest(request, policy);
   return {
-    token_required: !local || !!policy.setupToken,
-    password_min_length: local ? LOCAL_SETUP_PASSWORD_MIN : DEFAULT_PASSWORD_MIN,
+    token_required: !local || (!!policy.setupToken && !policy.tailnetSetup),
+    password_min_length: local && !policy.tailnetSetup ? LOCAL_SETUP_PASSWORD_MIN : DEFAULT_PASSWORD_MIN,
   };
 }
 
