@@ -1,6 +1,6 @@
 {
   "schema": "smartsell.driver-selectors.v1",
-  "version": "2026.11.4",
+  "version": "2026.11.5",
   "x": {
     "steps": {
       "x.ready": {
@@ -17,7 +17,7 @@
       },
       "x.attached": {
         "primary": [{ "css": "[role=\"dialog\"] [data-testid=\"attachments\"] video", "hidden": "allow" }, { "css": "[role=\"dialog\"] [data-testid=\"attachments\"] img[src^=\"blob:\"]", "hidden": "allow" }],
-        "fallback": [{ "role": "button", "name": "Remove media|移除(媒体|媒體)" }]
+        "fallback": [{ "role": "button", "name": "Remove media|移除(媒体|媒體)" }, { "scope": "[role=\"dialog\"]", "role": "button", "name": "^(Tag people|Add description|標記使用者|标记用户|新增說明|添加描述|新增描述)$" }, { "css": "[role=\"dialog\"] [role=\"button\"], [role=\"dialog\"] a, [role=\"dialog\"] button", "text": "^(Tag people|Add description|標記使用者|标记用户|新增說明|添加描述|新增描述)$" }]
       },
       "x.textbox": {
         "primary": [{ "css": "[role=\"dialog\"] [data-testid=\"tweetTextarea_0\"]" }],
