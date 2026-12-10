@@ -133,7 +133,7 @@ test('every hub tool schema is strict all the way down, under 4 KB, without $ref
     });
   }
   const schedule = toolInputSchema('post_schedule') as Loose;
-  assert.deepEqual(schedule.required, ['media_ids', 'channel_ids', 'when']);
+  assert.deepEqual(schedule.required, ['channel_ids', 'when'], 'E65: media_ids is optional (text-only posts)');
   assert.equal(schedule.properties.channel_ids.uniqueItems, true);
   assert.equal(schedule.properties.captions.minProperties, 1);
   assert.deepEqual(Object.keys(schedule.properties.captions.properties), ['default', 'x', 'tiktok', 'youtube', 'instagram', 'facebook']);
@@ -164,7 +164,7 @@ test('unknown and malformed fields return INVALID_ARGUMENTS with issue paths and
   assert.equal(unknown.message, "captions.tiktok has an unknown field 'desc'. Allowed: text, title, tags.");
   assert.deepEqual(unknown.issues[0], { path: 'captions.tiktok.desc', code: 'unrecognized_keys', allowed: ['text', 'title', 'tags'], message: unknown.message });
   assert.deepEqual(issues('post_schedule', { ...TOOL_EXAMPLES.post_schedule, workspace_id: 'x', product_ids: [] }).issues.map(issue => issue.path), ['workspace_id', 'product_ids']);
-  assert.deepEqual(issues('post_schedule', { media_ids: [], channel_ids: ['A'], when: 'tomorrow 9am' }).issues.map(issue => issue.path), ['media_ids', 'channel_ids[0]', 'when']);
+  assert.deepEqual(issues('post_schedule', { media_ids: ['B'], channel_ids: ['A'], when: 'tomorrow 9am' }).issues.map(issue => issue.path), ['media_ids[0]', 'channel_ids[0]', 'when']);
   const repeated = '5b1e2c3d-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
   assert.deepEqual(issues('post_schedule', { ...TOOL_EXAMPLES.post_schedule, channel_ids: [repeated, repeated] }).issues.map(issue => issue.code), ['not_unique']);
   assert.deepEqual(issues('post_schedule', { ...TOOL_EXAMPLES.post_schedule, captions: {} }).issues.map(issue => issue.path), ['captions']);
@@ -691,4 +691,21 @@ test('E62 channels_list shows posting times, groups and the sign-off, and filter
   assert.deepEqual(channelsList(w.ctx, { group: 'EU' }).channels, []);
   assert.doesNotThrow(() => parseToolArgs('channels_list', { group: 'US' }));
   assert.doesNotThrow(() => parseToolArgs('post_schedule', { media_ids: [w.video.id], channel_ids: [w.x.account.id], when: 'next_slot', no_caption: true }));
+});
+
+// ---------- E65: text-only posts ----------
+
+test('E65 a post without media_ids is a text-only post on X; TikTok and a post without text are refused', async t => {
+  const w = world();
+  t.after(w.restore);
+  const textOnly = (extra: Data) => schedulePosts(w.ctx, { channel_ids: [w.x.account.id], when: '2026-11-26 09:00', ...extra });
+  const result = await textOnly({ captions: { default: { text: 'Hello from SmartSell' } } });
+  const target = w.ctx.get('publish_target', result.posts[0]!.post_id) as Loose;
+  assert.equal(target.content_format, 'text');
+  assert.equal(result.posts[0]!.status, 'scheduled');
+  assert.equal((w.ctx.get('content_revision', target.variant_revision_id) as Loose).rendered.text, 'Hello from SmartSell');
+  assert.equal((await problemOf(textOnly({ media_ids: [], no_caption: true, request_id: 'no-text-00001' }))).code, 'INVALID_ARGUMENTS');
+  assert.equal((await problemOf(schedulePosts(w.ctx, { channel_ids: [w.x.account.id, w.tiktok.account.id], when: '2026-11-26 09:00',
+    captions: { default: { text: 'Hi' } } }))).code, 'MEDIA_REQUIRED', 'TikTok needs a video');
+  assert.doesNotThrow(() => parseToolArgs('post_schedule', { channel_ids: [w.x.account.id], when: 'now', captions: { default: { text: 'Hi' } } }));
 });

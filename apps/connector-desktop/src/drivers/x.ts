@@ -125,7 +125,10 @@ export class XDriver implements PublishDriver {
     const identity = await this.#identity(ctx);
     if (!identity) return { ok: false, blocker: await this.#outdated(ctx, 'x.identity', 'prepare') };
     if (identity !== this.#expected(ctx)) return { ok: false, blocker: await toBlocker(ctx, 'identity_mismatch', 'prepare') };
-    if (!ctx.mediaPaths.length || ctx.mediaPaths.some(path => !existsSync(path))) return { ok: false, blocker: await toBlocker(ctx, 'media_unavailable', 'prepare') };
+    // E65: a text-only post has no media; one with media needs every file on disk.
+    const wanted = payloadOf(job).media.length;
+    if (wanted && (ctx.mediaPaths.length < wanted || ctx.mediaPaths.some(path => !existsSync(path)))) return { ok: false, blocker: await toBlocker(ctx, 'media_unavailable', 'prepare') };
+    if (!wanted && !payloadOf(job).caption.text.trim()) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
     if (xWeightedLength(payloadOf(job).caption.text) > X_LONG_POST_LIMIT) return { ok: false, blocker: await toBlocker(ctx, 'caption_rejected', 'prepare') };
     return { ok: true, identity, handle: identity };
   }
@@ -347,20 +350,23 @@ export class XDriver implements PublishDriver {
     const uploads = ctx.page.watchResponses(patternOf(ctx.selectors, 'x', 'upload_url'));
     const creates = ctx.page.watchResponses(patternOf(ctx.selectors, 'x', 'create_tweet_url'));
     try {
-      // Step 3: media first, text after (OpenCLI #1180).
-      const input = await waitStep(ctx, 'x', 'x.file_input', 10_000);
-      if (!input.length) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.file_input', 'before_submit') };
-      await ctx.page.setFiles(input[0].node, ctx.mediaPaths);
-      const attached = await waitStep(ctx, 'x', 'x.attached', 30_000);
-      if (!attached.length) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.attached', 'before_submit') };
-      const done = await this.#uploadDone(ctx, uploads, payload.media.reduce((sum, item) => sum + item.bytes, 0));
-      if (done.ok === 'blocked') return { kind: 'blocked', blocker: await toBlocker(ctx, done.blocked.code, 'before_submit', { url: done.blocked.url }) };
-      if (done.ok === 'timeout') {
-        // X reported processing but never finished: the platform did not take the video. No signal at all: §8.11 driver_outdated.
-        if (done.processing) return { kind: 'failed', code: 'upload_rejected', message: 'X 在時限內沒有完成影片處理。', evidence_sha256: [await ctx.evidence('upload_timeout')] };
-        return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.upload_done', 'before_submit') };
+      // Step 3: media first, text after (OpenCLI #1180). E65: a text-only post skips it.
+      const withMedia = payload.media.length > 0;
+      if (withMedia) {
+        const input = await waitStep(ctx, 'x', 'x.file_input', 10_000);
+        if (!input.length) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.file_input', 'before_submit') };
+        await ctx.page.setFiles(input[0].node, ctx.mediaPaths);
+        const attached = await waitStep(ctx, 'x', 'x.attached', 30_000);
+        if (!attached.length) return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.attached', 'before_submit') };
+        const done = await this.#uploadDone(ctx, uploads, payload.media.reduce((sum, item) => sum + item.bytes, 0));
+        if (done.ok === 'blocked') return { kind: 'blocked', blocker: await toBlocker(ctx, done.blocked.code, 'before_submit', { url: done.blocked.url }) };
+        if (done.ok === 'timeout') {
+          // X reported processing but never finished: the platform did not take the video. No signal at all: §8.11 driver_outdated.
+          if (done.processing) return { kind: 'failed', code: 'upload_rejected', message: 'X 在時限內沒有完成影片處理。', evidence_sha256: [await ctx.evidence('upload_timeout')] };
+          return { kind: 'blocked', blocker: await this.#outdated(ctx, 'x.upload_done', 'before_submit') };
+        }
+        if (!done.ok) return { kind: 'failed', code: 'upload_rejected', message: done.message, evidence_sha256: [await ctx.evidence('upload_rejected')], platform_message: done.message };
       }
-      if (!done.ok) return { kind: 'failed', code: 'upload_rejected', message: done.message, evidence_sha256: [await ctx.evidence('upload_rejected')], platform_message: done.message };
 
       // Steps 4–5: type line by line, read back, one documented correction.
       const expected = normalize(payload.caption.text);

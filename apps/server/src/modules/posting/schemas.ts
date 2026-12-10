@@ -63,7 +63,9 @@ export const toolSchemas = {
     wait_seconds: z.number().int().min(0).max(50).default(45),
   }).strict(),
   post_schedule: z.object({
-    media_ids: z.array(uuid()).min(1).max(10),
+    // E65: empty or omitted = a text-only post (X and Facebook; needs captions).
+    media_ids: z.array(uuid()).max(10).default([])
+      .describe('media_id values from media_upload. Omit (or []) for a text-only post: X and Facebook only, and captions are required.'),
     channel_ids: z.array(uuid()).min(1).max(10).meta({ uniqueItems: true }),
     when: z.string().regex(/^(now|next_slot|\d{4}-\d{2}-\d{2} \d{2}:\d{2})$/, { error: "must be 'YYYY-MM-DD HH:mm', 'now' or 'next_slot'" })
       .describe("Local wall-clock time 'YYYY-MM-DD HH:mm' in `timezone`, 'now', or 'next_slot': each channel's next free posting time the owner set (channels[].time_slots)."),

@@ -148,7 +148,17 @@ export function resolveMedia(ctx: Context, ids: readonly string[]): ResolvedMedi
 }
 
 /** §7.2.6 media rules; returns the content format. */
-function mediaFormat(accounts: readonly Row[], media: readonly ResolvedMedia[]): 'short_video' | 'feed_image' {
+function mediaFormat(accounts: readonly Row[], media: readonly ResolvedMedia[]): 'short_video' | 'feed_image' | 'text' {
+  if (!media.length) {
+    // E65: a text-only post. Only platforms that take a post without media; TikTok, YouTube and Instagram need one.
+    const reasons = accounts.filter(account => !TEXT_ONLY_PROVIDERS.includes(String(account.provider)))
+      .map(account => ({ channel_id: account.id, provider: mcpProvider(account.provider), reason: 'This platform needs a video or image.' }));
+    if (reasons.length) {
+      throw problem(422, 'MEDIA_REQUIRED', 'Text-only posts work on X and Facebook only; give media_ids for ' +
+        reasons.map(row => `${row.provider} ${row.channel_id}`).join(', ') + '.', { channels: reasons });
+    }
+    return 'text';
+  }
   const kinds = media.map(item => item.kind);
   const mixed = new Set(kinds).size > 1 || kinds.includes('other');
   const reasons = accounts.flatMap(account => {
@@ -161,6 +171,8 @@ function mediaFormat(accounts: readonly Row[], media: readonly ResolvedMedia[]):
   }
   return kinds[0] === 'image' ? 'feed_image' : 'short_video';
 }
+
+const TEXT_ONLY_PROVIDERS = ['x', 'meta_facebook'];
 
 // ---------- Login check (§5.12) ----------
 
@@ -238,6 +250,9 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
   const accounts = resolveChannels(ctx, args.channel_ids);
   const media = resolveMedia(ctx, args.media_ids);
   const format = mediaFormat(accounts, media);
+  if (format === 'text' && (args.no_caption || !args.captions)) {
+    throw invalidArguments([{ path: 'captions', code: 'required', message: 'A text-only post (no media_ids) needs captions; no_caption is not allowed without media.' }]);
+  }
   // E54: an optional TikTok cover; refused for X (no custom video cover on the web).
   if (args.cover_media_id) assertCoverChannels(accounts);
   const cover = args.cover_media_id ? coverItem(resolveCover(ctx, args.cover_media_id)) : undefined;
@@ -266,7 +281,7 @@ export async function schedulePosts(ctx: Context, body: unknown): Promise<Schedu
   assertCaptionsFit(ctx, accounts.map(account => ({ account, caption: captions.get(account.id)!.body,
     source: (args.captions as Record<string, unknown> | undefined)?.[mcpProvider(account.provider)] ? `captions.${mcpProvider(account.provider)}` : 'captions.default' })), 'post_schedule');
   const firstText = (args.captions?.default ?? Object.values(args.captions ?? {})[0] as Caption | undefined)?.text?.trim();
-  const title = (args.plan_tag ?? (firstText ? [...firstText].slice(0, 60).join('') : undefined) ?? media[0]!.filename).trim() || 'Post';
+  const title = (args.plan_tag ?? (firstText ? [...firstText].slice(0, 60).join('') : undefined) ?? media[0]?.filename ?? 'Post').trim() || 'Post';
 
   // Group by brand: one content item (with one variant per channel) per brand (§7.2.6 step 4).
   const groups = new Map<string, Row[]>();
