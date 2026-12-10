@@ -32,8 +32,10 @@ export function builderConfig({ target, unsigned, arch, output, electronDist, el
     appId: APP_ID,
     productName: PRODUCT_NAME,
     directories: { output },
-    files: PACKAGED_FILES,
-    extraResources: EXTRA_RESOURCES,
+    // Fresh copies per call: electron-builder rewrites these lists in place, so the second build of a two-arch Mac
+    // package (arm64 then x64) failed on the first build's leftovers ("Cannot read properties of null (reading 'from')").
+    files: [...PACKAGED_FILES],
+    extraResources: EXTRA_RESOURCES.map(resource => ({ ...resource, filter: [...resource.filter] })),
     asar: true,
     asarUnpack: ['dist/smartsell-install-skills.mjs'],
     npmRebuild: false,

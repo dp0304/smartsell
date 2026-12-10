@@ -229,3 +229,16 @@ test('install-hub.sh and install-hub.ps1 build the relay bundle (ps1 keeps its U
   assert.deepEqual([...ps1.subarray(0, 3)], [0xef, 0xbb, 0xbf]);
   assert.ok(ps1.toString('utf8').includes("'pnpm' @('--filter', '@smartsell/agent-relay', 'build')"));
 });
+
+test('each packaging config owns its file lists, so a two-arch Mac build survives electron-builder rewriting them', () => {
+  const arm = builderConfig({ target: 'mac', unsigned: true, arch: 'arm64', output: 'release/unsigned/arm64' });
+  const intel = builderConfig({ target: 'mac', unsigned: true, arch: 'x64', output: 'release/unsigned/x64' });
+  // What electron-builder does to the first build's config must not reach the second one.
+  (arm.files as unknown[]).splice(0, arm.files.length, null);
+  (arm.extraResources as unknown[])[0] = null;
+  (arm.extraResources as { filter: string[] }[])[1]!.filter.length = 0;
+  assert.ok(intel.files.every(Boolean));
+  assert.ok(intel.extraResources.every(Boolean));
+  assert.deepEqual(intel.extraResources, EXTRA_RESOURCES);
+  assert.ok(EXTRA_RESOURCES.every(resource => resource.filter.length > 0));
+});
