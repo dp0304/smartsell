@@ -41,7 +41,7 @@ export async function latestWorker(directory: string | undefined): Promise<HubIn
 }
 
 export function registerHubInfo(app: FastifyInstance, deps: {
-  config: { mode: HubInfo['mode']; origin: string; workerDownloadDirectory: string | undefined };
+  config: { mode: HubInfo['mode']; origin: string; workerDownloadDirectory: string | undefined; tailnetSetup?: boolean };
   requireSession(request: FastifyRequest): Promise<unknown>;
   /** `refresh` lets the first request after startup wait (up to 5 s) for the first check instead of reporting null. */
   tailscale: { snapshot(): TailscaleSnapshot; refresh?(): Promise<TailscaleSnapshot> };
@@ -60,7 +60,8 @@ export function registerHubInfo(app: FastifyInstance, deps: {
     const info: HubInfo = {
       mode: deps.config.mode, public_origin: deps.config.origin, version,
       request_origin_ok: requestOriginOk(request, deps.config.origin),
-      tailscale: { serve_ok, key_expiry, checked_at, funnel_on: funnel_on === true ? true : checked_at === null ? null : false,
+      // E63: a hub on its Tailscale address does not use `tailscale serve`, so there is nothing to warn about.
+      tailscale: { serve_ok: deps.config.tailnetSetup ? null : serve_ok, key_expiry, checked_at, funnel_on: funnel_on === true ? true : checked_at === null ? null : false,
         funnel_warning: funnel_on === true ? funnel_warning ?? null : null },
       latest_worker: latest,
       worker_downloads: downloads.map(({ platform, url, version: itemVersion, sha256 }) => ({ platform, url, version: itemVersion, sha256 })),

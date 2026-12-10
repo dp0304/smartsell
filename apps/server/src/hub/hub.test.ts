@@ -861,3 +861,13 @@ test('E63 on its Tailscale address the hub takes first-run setup from tailnet de
   assert.equal(normal.tailnetSetup, false);
   assert.equal(setupRequirements(request('100.110.119.3', 'https://hub.tail1234.ts.net', 'hub.tail1234.ts.net'), normal).token_required, true);
 });
+
+test('E63 a hub on its Tailscale address does not warn that tailscale serve is missing', async t => {
+  const config = { ...configuration(hubEnv({})), tailnetSetup: true };
+  const { app: hub, requireSession } = app(t, { trustProxy: '127.0.0.1' });
+  registerHubInfo(hub, { config, requireSession, version: '0.2.0', tailscale: { snapshot: () => ({ serve_ok: false, key_expiry: null, checked_at: '2026-12-10T10:00:00.000Z' }) } });
+  const setup = await hub.inject({ method: 'POST', url: '/api/v1/setup', headers: { origin: ORIGIN, 'x-setup-token': setupToken },
+    payload: { username: 'owner', password: 'a disposable fixture password', workspaceName: 'Shop' } });
+  const cookie = String(setup.headers['set-cookie']).split(';')[0];
+  assert.equal((await hub.inject({ url: '/api/v1/hub/info', headers: { cookie, origin: ORIGIN } })).json().tailscale.serve_ok, null);
+});
