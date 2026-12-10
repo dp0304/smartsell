@@ -400,3 +400,43 @@ test('human-only decisions are refused for Agent credentials on MCP and in the s
   await assert.rejects(run('pat'), (error: Json) => error.code === 'HUMAN_REQUIRED' && error.status === 403);
   await assert.rejects(run(), (error: Json) => error.code === 'NOT_FOUND');
 });
+
+test('E64 an assistant asks for a connection, the owner approves it in the web, and the token is handed out once', async t => {
+  const { request, call, owner, cookie, root } = await fixture(t);
+  const ask = (label: string, status = 201) => request('/api/v1/agent-connect-requests', { method: 'POST', status, body: { client: 'codex', label } });
+  const poll = (id: string, secret: string, status = 200) => request(`/api/v1/agent-connect-requests/${id}`, { status, headers: { 'x-poll-secret': secret } });
+  const asked = (await ask('Codex on MacBook')).data;
+  assert.match(asked.code, /^[A-Z2-9]{6}$/);
+  await poll(asked.request_id, 'wrong', 404);
+  assert.equal((await poll(asked.request_id, asked.poll_secret)).data.status, 'pending');
+  // Only a signed-in member sees the requests, and approving needs the session's CSRF token.
+  await request(`${root}/agent-connect-requests`, { status: 401 });
+  assert.deepEqual((await request(`${root}/agent-connect-requests`, { headers: owner })).data.map((item: Json) => [item.code, item.label]), [[asked.code, 'Codex on MacBook']]);
+  await request(`${root}/agent-connect-requests/${asked.request_id}/approve`, { method: 'POST', status: 403, body: {}, headers: { cookie } });
+  await request(`${root}/agent-connect-requests/${asked.request_id}/approve`, { method: 'POST', status: 201, body: {}, headers: owner });
+  const approved = (await poll(asked.request_id, asked.poll_secret)).data;
+  assert.equal(approved.status, 'approved');
+  assert.match(approved.token, /^ss_command_/);
+  await poll(asked.request_id, asked.poll_secret, 404);   // the token is handed out once
+  assert.deepEqual((await request(`${root}/agent-connect-requests`, { headers: owner })).data, []);
+  assert.deepEqual((await request(`${root}/agent-connections`, { headers: owner })).data.map((item: Json) => item.label), ['Codex on MacBook']);
+  assert.ok(ok(await call(approved.token, 'smartsell_overview')), 'the approved token works on /mcp');
+  // Denied: the assistant learns it, nothing is created.
+  const denied = (await ask('Unknown')).data;
+  await request(`${root}/agent-connect-requests/${denied.request_id}/deny`, { method: 'POST', status: 204, body: {}, headers: owner });
+  assert.equal((await poll(denied.request_id, denied.poll_secret)).data.status, 'denied');
+  assert.equal((await request(`${root}/agent-connections`, { headers: owner })).data.length, 1);
+  // At most five wait at a time.
+  for (let index = 0; index < 5; index++) await ask(`spam ${index}`);
+  await ask('one too many', 429);
+});
+
+test('E64 the instructions an assistant reads name the hub, the relay and --request, and hold no secret', async () => {
+  const { connectInstructions } = await import('./agent-connections.js');
+  const text = connectInstructions('http://100.94.249.83:3401');
+  assert.match(text, /curl -fsSL http:\/\/100\.94\.249\.83:3401\/agent\/relay\.mjs/);
+  assert.match(text, /--request --hub http:\/\/100\.94\.249\.83:3401/);
+  assert.match(text, /codex mcp add smartsell/);
+  assert.match(text, /claude mcp add --scope user smartsell/);
+  assert.doesNotMatch(text, /ss_command_/);
+});

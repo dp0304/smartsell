@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Data } from '@smartsell/contracts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -228,9 +228,8 @@ export function registerAgentConnections(app: FastifyInstance, { store, secret, 
     return reply.header('Cache-Control', 'no-store').code(201).send({ data: { token, id, connection_id: id, workspace_id: wid, client, mcp_url: mcpUrl } });
   });
 
-  app.post<{ Params: { wid: string } }>(route, async (req, reply) => {
-    const hash = browser(req, true);
-    const { label, client, days } = connectionInput(req.body);
+  /** Creates a connection for the signed-in owner and returns its bearer token (POST /agent-connections and E64 approvals). */
+  async function createConnection(hash: string, wid: string, reqId: string, { label, client, days }: ReturnType<typeof connectionInput>) {
     const user = (await store.session(hash))?.user;
     if (!user) throw unauthenticated();
     const id = randomUUID();
@@ -238,20 +237,92 @@ export function registerAgentConnections(app: FastifyInstance, { store, secret, 
     const expires = Date.now() + days * 86_400_000;
     await store.issueSession(user.id, agentHash, undefined, days * 86_400);
     try {
-      await store.workspace(hash, req.params.wid, async unit => {
+      await store.workspace(hash, wid, async unit => {
         const { context } = unit;
         if (context.actorId !== user.id) throw unauthenticated();
         await unit.command({ module: 'agent', action: 'create_agent_connection', key: `agent-connection/${id}`, fingerprint: '' }, async () => {
-          await insertConnection(unit, req.id, id, agentHash, expires, { label, client, days }, 'token');
+          await insertConnection(unit, reqId, id, agentHash, expires, { label, client, days }, 'token');
         });
       });
     } catch (error) {
       await store.revokeSession(agentHash);
       throw error;
     }
-    const token = seal({ sessionHash: agentHash, workspaceId: req.params.wid, id });
-    return reply.header('Cache-Control', 'no-store').code(201).send({ data: { id, label, client, token, mcp_url: mcpUrl,
+    return { id, token: seal({ sessionHash: agentHash, workspaceId: wid, id }), expires };
+  }
+
+  app.post<{ Params: { wid: string } }>(route, async (req, reply) => {
+    const hash = browser(req, true);
+    const input = connectionInput(req.body);
+    const { id, token, expires } = await createConnection(hash, req.params.wid, req.id, input);
+    return reply.header('Cache-Control', 'no-store').code(201).send({ data: { id, label: input.label, client: input.client, token, mcp_url: mcpUrl,
       expires_at: iso(expires), setup: { agents_md: agentGuide() } } });
+  });
+
+  // ---------- E64: one sentence to the assistant, the owner approves in the web ----------
+  app.get('/agent/connect.txt', async (_req, reply) => reply.type('text/plain; charset=utf-8').header('Cache-Control', 'no-store')
+    .send(connectInstructions(new URL(mcpUrl).origin)));
+  // The relay (`--request`) asks for a connection without any secret; the owner sees the request with a short code in the
+  // web and approves it there; the relay then collects the token once with the poll secret only it has. Requests live in
+  // memory for 15 minutes (a restart just means asking again) and at most 5 wait at a time.
+  const requests = new Map<string, { id: string; label: string; client: typeof agentClients[number]; code: string; secret: string;
+    created: number; expires: number; status: 'pending' | 'approved' | 'denied'; token?: string; connectionId?: string }>();
+  const requestMs = 15 * 60_000;
+  const sweep = () => { for (const [id, entry] of requests) if (entry.expires <= Date.now()) requests.delete(id); };
+  const shortCode = () => Array.from(randomBytes(6), byte => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[byte % 31]).join('');
+  const requestRoute = '/api/v1/workspaces/:wid/agent-connect-requests';
+  const requestNotFound = () => new DomainError('not_found', 'Connection request not found or expired', 404);
+
+  app.post('/api/v1/agent-connect-requests', { bodyLimit: 1024 }, async (req, reply) => {
+    sweep();
+    const input = connectionInput(req.body);
+    if ([...requests.values()].filter(entry => entry.status === 'pending').length >= 5) {
+      throw new DomainError('too_many_requests', 'Five connection requests are already waiting; approve or deny them in the SmartSell web first', 429);
+    }
+    const id = randomUUID();
+    const entry = { id, label: input.label, client: input.client, code: shortCode(), secret: randomBytes(32).toString('base64url'),
+      created: Date.now(), expires: Date.now() + requestMs, status: 'pending' as const };
+    requests.set(id, entry);
+    return reply.header('Cache-Control', 'no-store').code(201).send({ data: { request_id: id, poll_secret: entry.secret, code: entry.code,
+      expires_at: iso(entry.expires), approve_url: new URL('/', mcpUrl).href } });
+  });
+
+  app.get<{ Params: { id: string } }>('/api/v1/agent-connect-requests/:id', async (req, reply) => {
+    sweep();
+    const entry = requests.get(req.params.id);
+    const supplied = req.headers['x-poll-secret'];
+    if (!entry || typeof supplied !== 'string' || !timingSafeEqual(Buffer.from(digest(supplied)), Buffer.from(digest(entry.secret)))) throw requestNotFound();
+    reply.header('Cache-Control', 'no-store');
+    if (entry.status === 'pending') return { data: { status: 'pending', code: entry.code, expires_at: iso(entry.expires) } };
+    requests.delete(entry.id);   // the token is handed out once
+    if (entry.status === 'denied') return { data: { status: 'denied' } };
+    return { data: { status: 'approved', token: entry.token, connection_id: entry.connectionId, mcp_url: mcpUrl, hub_origin: new URL(mcpUrl).origin } };
+  });
+
+  app.get<{ Params: { wid: string } }>(requestRoute, async req => {
+    const hash = browser(req, false);
+    await store.workspace(hash, req.params.wid, async () => undefined);   // a member of this workspace
+    sweep();
+    return { data: [...requests.values()].filter(entry => entry.status === 'pending')
+      .map(({ id, label, client, code, created, expires }) => ({ id, label, client, code, created_at: iso(created), expires_at: iso(expires) })) };
+  });
+
+  app.post<{ Params: { wid: string; id: string } }>(`${requestRoute}/:id/approve`, async (req, reply) => {
+    const hash = browser(req, true);
+    sweep();
+    const entry = requests.get(req.params.id);
+    if (!entry || entry.status !== 'pending') throw requestNotFound();
+    const { id, token } = await createConnection(hash, req.params.wid, req.id, { label: entry.label, client: entry.client, days: 90 });
+    Object.assign(entry, { status: 'approved', token, connectionId: id, expires: Date.now() + requestMs });
+    return reply.code(201).send({ data: { connection_id: id, label: entry.label } });
+  });
+
+  app.post<{ Params: { wid: string; id: string } }>(`${requestRoute}/:id/deny`, async (req, reply) => {
+    browser(req, true);
+    const entry = requests.get(req.params.id);
+    if (!entry || entry.status !== 'pending') throw requestNotFound();
+    entry.status = 'denied';
+    return reply.code(204).send();
   });
 
   app.get<{ Params: { wid: string } }>(route, async req => {
@@ -334,3 +405,49 @@ export function registerAgentConnections(app: FastifyInstance, { store, secret, 
 
 /** E13, Appendix B.1: `DELETE` with the connection's own `Authorization: Bearer ss_command_…`. */
 export const SELF_REVOKE_PATH = '/api/v1/agent-connections/self';
+
+/**
+ * E64: what an AI assistant reads when the owner says 「請讀 <hub>/agent/connect.txt，照著把 SmartSell 接上」. Plain text,
+ * no secrets: the assistant downloads the relay, asks for a connection, waits for the owner's 核准 in the web, then
+ * registers the relay as its own MCP server.
+ */
+export function connectInstructions(hub: string) {
+  const relay = `${hub}/agent/relay.mjs`;
+  return `# 把 SmartSell 接到你（AI 助手）身上 / Connect SmartSell to yourself
+
+你是主人的 AI 助手。主人要你連上他的 SmartSell 中樞（${hub}）。照下面做完，主人只需要在網頁按「核准」。
+You are the owner's AI assistant. Connect yourself to the owner's SmartSell hub (${hub}); the owner only presses Approve in the web.
+
+需要 Node.js 24 以上（node --version）。沒有的話請主人從 https://nodejs.org 安裝。
+Needs Node.js 24+.
+
+## 1. 下載 relay 並要求連線（會等主人核准，最多 15 分鐘）
+
+macOS / Linux:
+  mkdir -p ~/.smartsell && curl -fsSL ${relay} -o ~/.smartsell/relay.mjs
+  node ~/.smartsell/relay.mjs --request --hub ${hub} --name "<你的名字，例如 Codex 在 MacBook>" --client <codex|claude_code|other>
+
+Windows (PowerShell):
+  New-Item -ItemType Directory -Force "$HOME\\.smartsell" | Out-Null; Invoke-WebRequest ${relay} -OutFile "$HOME\\.smartsell\\relay.mjs"
+  node "$HOME\\.smartsell\\relay.mjs" --request --hub ${hub} --name "<你的名字>" --client <codex|claude_code|other>
+
+這個命令會印出一個代碼（例如 K7M2QX）。請告訴主人：「請到 SmartSell 網頁核准代碼 XXXXXX 的連線請求」。
+主人核准後，命令會把權杖存到 ~/.smartsell/token（權限 600）並結束。不要把權杖貼到對話裡。
+The command prints a code; tell the owner to approve that code in the SmartSell web. The token is saved to ~/.smartsell/token. Never paste it into the chat.
+
+## 2. 把 SmartSell 加為你的 MCP 伺服器（stdio）
+
+Codex:
+  codex mcp add smartsell -- node ~/.smartsell/relay.mjs --hub ${hub} --token-file ~/.smartsell/token
+Claude Code:
+  claude mcp add --scope user smartsell -- node ~/.smartsell/relay.mjs --hub ${hub} --token-file ~/.smartsell/token
+WorkBuddy 或其他支援 MCP 的工具 / other MCP clients: 在你的 MCP 設定加入一個 stdio 伺服器
+  { "smartsell": { "command": "node", "args": ["<家目錄>/.smartsell/relay.mjs", "--hub", "${hub}", "--token-file", "<家目錄>/.smartsell/token"] } }
+（Windows 的路徑用 C:\\Users\\<名字>\\.smartsell\\…）
+
+## 3. 確認
+
+請主人完整重開你（AI 助手），然後呼叫一次 SmartSell 的 smartsell_overview，把結果用一兩句話告訴主人。
+Restart, then call smartsell_overview once and tell the owner what it says.
+`;
+}

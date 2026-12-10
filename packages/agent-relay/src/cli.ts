@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { createHandoffClient, handoffSocketPath } from './handoff.ts';
+import { requestConnection } from './connect-request.ts';
 import { RelayError, validateHubOrigin } from './hub-connection.ts';
 import { runRelay, type RunRelayOptions } from './relay.ts';
 import { guardSocketTypeOfService } from './socket-guard.ts';
@@ -32,6 +33,7 @@ export const CONNECTION_USAGE = `  --hub           SmartSell 中樞位址 SmartS
 
 const USAGE = `SmartSell relay ${RELAY_VERSION}
 Usage: smartsell-relay [--mcp-relay] [--config <config.json>] [--hub <https origin>] [--token-file <path>] [--url-max-bytes <size>] [--url-timeout <seconds>]
+       smartsell-relay --request --hub <origin> [--name <名稱>] [--client codex|claude_code|other] [--token-file <path>]   向中樞要求連線，等主人在網頁核准 (E64)
 ${CONNECTION_USAGE}`;
 
 /** `4294967296`, `4GiB`, `500MiB`, `500MB`: bytes. */
@@ -45,7 +47,8 @@ export function parseByteSize(value: string): number | undefined {
 }
 
 export function parseRelayArgs(argv: readonly string[]) {
-  const options: { config?: string; hub?: string; tokenFile?: string; help?: boolean; version?: boolean; urlMaxBytes?: number; urlTimeoutMs?: number } = {};
+  const options: { config?: string; hub?: string; tokenFile?: string; help?: boolean; version?: boolean; urlMaxBytes?: number; urlTimeoutMs?: number;
+    request?: boolean; name?: string; client?: string } = {};
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
     const value = () => {
@@ -59,6 +62,9 @@ export function parseRelayArgs(argv: readonly string[]) {
       case '--config': options.config = inline ?? value(); break;
       case '--hub': options.hub = inline ?? value(); break;
       case '--token-file': options.tokenFile = inline ?? value(); break;
+      case '--request': options.request = true; break;
+      case '--name': options.name = inline ?? value(); break;
+      case '--client': options.client = inline ?? value(); break;
       case '--url-max-bytes': {
         const text = inline ?? value();
         options.urlMaxBytes = parseByteSize(text);
@@ -172,6 +178,11 @@ export async function relayMain(options: RelayMainOptions): Promise<number> {
     const args = parseRelayArgs(options.argv);
     if (args.help) { options.stderr.write(USAGE); return 0; }
     if (args.version) { options.stdout.write(`${RELAY_VERSION}\n`); return 0; }
+    if (args.request) {
+      if (!args.hub) throw new RelayError('--request needs --hub.', '--request 需要 --hub <中樞位址>。');
+      await requestConnection({ hub: args.hub, name: args.name, client: args.client, tokenFile: args.tokenFile, stdout: options.stdout, fetch: options.fetch, platform: options.platform });
+      return 0;
+    }
     const settings = await loadRelaySettings(options.argv, { defaultConfigPath: options.defaultConfigPath, platform: options.platform, env: options.env });
     const handoff = createHandoffClient(handoffSocketPath(settings.dataDir, options.platform));
     await runRelay({ hubOrigin: settings.hubOrigin, token: settings.token, stdin: options.stdin, stdout: options.stdout, stderr: options.stderr,

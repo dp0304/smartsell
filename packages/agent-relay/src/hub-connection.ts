@@ -1,3 +1,4 @@
+import { tailnetAddress } from '../../contracts/src/tailnet.ts';
 import { envelope, MAX_MESSAGE, parseJson, type RpcMessage } from './jsonrpc.ts';
 
 /** A forwarding failure. `message` is English for the model; `ownerMessage` is zh-Hant for the owner. */
@@ -19,7 +20,7 @@ export function validateHubOrigin(value: string): string {
   let url: URL;
   try { url = new URL(value); } catch { throw new RelayError(`Invalid SmartSell hub address: ${value}`, 'SmartSell 中樞位址格式錯誤。'); }
   const bare = (url.pathname === '/' || url.pathname === '') && !url.search && !url.hash && !url.username && !url.password;
-  if (!bare || !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback.has(url.hostname)))) {
+  if (!bare || !(url.protocol === 'https:' || (url.protocol === 'http:' && (loopback.has(url.hostname) || tailnetAddress(url.hostname))))) {
     throw new RelayError('The SmartSell hub address must be an https origin (or http on this computer only).',
       'SmartSell 中樞位址必須是 https 網址（只有本機測試可以用 http://127.0.0.1）。');
   }

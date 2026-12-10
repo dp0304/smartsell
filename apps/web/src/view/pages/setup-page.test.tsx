@@ -227,3 +227,17 @@ test('direct setup links show the role boundary without rendering pairing contro
   assert.doesNotMatch(out, /中樞位址/);
   assert.match(out, /href="\/app\/setup-workspace"/);
 });
+
+test('E64 the Codex step starts with one sentence for the assistant and lists requests with 核准 and 拒絕', async () => {
+  const pending = { id: 'r-1', label: 'Codex 在 MacBook', client: 'codex', code: 'K7M2QX', created_at: '2026-12-10T03:00:00Z', expires_at: '2026-12-10T03:15:00Z' };
+  const out = await render('agent', { ...hubReads, '/agent-connections': [connection], '/agent-connect-requests': [pending] });
+  const sentence = out.indexOf('最簡單：把一句話交給你的 AI 助手');
+  assert.ok(sentence > 0 && sentence < out.indexOf('方式一（建議）'), 'the sentence comes first');
+  assert.match(out, /請讀 [^ ]+\/agent\/connect\.txt ，照裡面的步驟把 SmartSell 接到你自己身上/);
+  assert.match(out, /Codex 在 MacBook/);
+  assert.match(out, /代碼 K7M2QX/);
+  assert.match(out, />核准</);
+  assert.match(out, />拒絕</);
+  assert.doesNotMatch(out.slice(sentence, out.indexOf('方式一（建議）')), /ss_command_/);
+  assert.match(await render('agent', { ...hubReads, '/agent-connections': [connection], '/agent-connect-requests': [] }), /目前沒有。AI 助手送出請求後/);
+});

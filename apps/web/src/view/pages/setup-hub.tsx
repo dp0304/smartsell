@@ -6,7 +6,7 @@ import { ProblemNotice } from '../../api';
 import { fill } from '../copy';
 import type { HubInfo } from '../data/hub-types';
 import type { CreatedConnection } from '../data/types';
-import { useViewContext } from '../data/use-view';
+import { useView, useViewContext } from '../data/use-view';
 import { useText } from '../parts';
 import { Badge, useHubWrite } from '../hub-parts';
 import { RELAY_NPM_PACKAGE, RELAY_NPM_PUBLISHED } from '../../../../../packages/agent-relay/src/npm-package';
@@ -44,6 +44,18 @@ export const setupHubText = {
   // E52: the npx form, shown once smartsell-mcp is on npm (RELAY_NPM_PUBLISHED).
   relayStep1Npm: ['1. 把權杖檔移到 .smartsell 資料夾（relay 由 npx 從 npm 下載，不用另外安裝）', '1. Move the token file into the .smartsell folder (npx fetches the relay from npm; nothing else to install)'],
   relayStep3Npm: ['用 WorkBuddy 的話：在它的 MCP 設定新增一個 stdio 伺服器，照下面的指令與參數填（{home} 換成你的家目錄）', 'With WorkBuddy: add a stdio MCP server in its settings with this command and these arguments (replace {home} with your home folder)'],
+  // E64: one sentence to the assistant; the owner approves the request here.
+  waySentence: ['最簡單：把一句話交給你的 AI 助手', 'Easiest: give one sentence to your AI assistant'],
+  waySentenceHint: ['複製下面這句話，貼給 Codex、Claude Code、WorkBuddy 等 AI 助手。它會自己下載、設定，然後在這裡出現一個連線請求，你按「核准」就完成。不用複製任何權杖。',
+    'Copy this sentence to Codex, Claude Code, WorkBuddy or another assistant. It sets itself up, a connection request appears here, and you press Approve. No token to copy.'],
+  sentence: ['請讀 {url} ，照裡面的步驟把 SmartSell 接到你自己身上；需要我核准時，告訴我畫面上的代碼。',
+    'Read {url} and follow it to connect SmartSell to yourself; when it needs my approval, tell me the code it shows.'],
+  requests: ['等你核准的連線請求', 'Connection requests waiting for you'],
+  requestsNone: ['目前沒有。AI 助手送出請求後，會在幾秒內出現在這裡。', 'None yet. A request shows up here a few seconds after the assistant sends it.'],
+  requestCode: ['代碼 {code}', 'Code {code}'],
+  approve: ['核准', 'Approve'], deny: ['拒絕', 'Deny'],
+  approved: ['已核准「{label}」。AI 助手會自己完成設定。', 'Approved "{label}". The assistant finishes the setup by itself.'],
+  requestHint: ['只核准你剛剛交代的 AI 助手：代碼要和它告訴你的一樣。', 'Approve only the assistant you just asked: the code must match the one it tells you.'],
   relayHomeUnix: ['/Users/你的使用者名稱', '/Users/your-name'], relayHomeWindows: ['C:\\Users\\你的使用者名稱', 'C:\\Users\\your-name'],
 } as const satisfies Record<string, Label>;
 
@@ -165,7 +177,41 @@ function CommandBlock({ text }: { text: string }) {
   return <div className="hub-command"><pre className="hub-code">{text}</pre><CopyButton text={text} /></div>;
 }
 
-/** §6.2: the App button (no copying) or the Node relay with a token file. */
+type ConnectRequest = { id: string; label: string; client: string; code: string; created_at: string; expires_at: string };
+
+/** E64: the sentence the owner hands to the assistant, and the requests it sends, approved or denied here. */
+function SentenceWay({ origin }: { origin: string }) {
+  const { l } = useText();
+  const write = useHubWrite();
+  const requests = useView<ConnectRequest[]>('/agent-connect-requests', {}, { refetchInterval: 3000 });
+  const [done, setDone] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState<unknown>();
+  async function answer(item: ConnectRequest, action: 'approve' | 'deny') {
+    setBusy(item.id); setError(undefined);
+    try {
+      await write('POST', `/agent-connect-requests/${item.id}/${action}`, {});
+      if (action === 'approve') setDone(item.label);
+    } catch (failure) { setError(failure); }
+    finally { setBusy(undefined); void requests.refetch(); }
+  }
+  const list = requests.value ?? [];
+  return <section className="hub-way"><h3>{l(setupHubText.waySentence)}</h3><p>{l(setupHubText.waySentenceHint)}</p>
+    <CommandBlock text={fill(l(setupHubText.sentence), { url: `${origin}/agent/connect.txt` })} />
+    <h4>{l(setupHubText.requests)}</h4>
+    {done && <p className="vs-notice good" role="status">{fill(l(setupHubText.approved), { label: done })}</p>}
+    {list.length ? <>
+      <p className="muted hub-small">{l(setupHubText.requestHint)}</p>
+      <ul className="hub-requests">{list.map(item => <li key={item.id}>
+        <strong>{item.label}</strong> · <code>{fill(l(setupHubText.requestCode), { code: item.code })}</code>{' '}
+        <button type="button" className="vs-btn primary-soft" disabled={busy === item.id} onClick={() => void answer(item, 'approve')}>{l(setupHubText.approve)}</button>{' '}
+        <button type="button" className="vs-btn" disabled={busy === item.id} onClick={() => void answer(item, 'deny')}>{l(setupHubText.deny)}</button>
+      </li>)}</ul></> : <p className="muted hub-small">{l(setupHubText.requestsNone)}</p>}
+    {error ? <ProblemNotice error={error} /> : null}
+  </section>;
+}
+
+/** §6.2: the App button (no copying) or the Node relay with a token file; E64 puts the one-sentence way first. */
 export function AgentConnectWays() {
   const { l } = useText();
   const { workspace } = useViewContext();
@@ -194,6 +240,7 @@ export function AgentConnectWays() {
     finally { setPending(false); }
   }
   return <div className="hub-agent-ways">
+    <SentenceWay origin={origin} />
     <section className="hub-way"><h3>{l(setupHubText.wayApp)}</h3><p>{l(setupHubText.wayAppSteps)}</p></section>
     <section className="hub-way"><h3>{l(setupHubText.wayRelay)}</h3><p>{l(setupHubText.wayRelayHint)}</p>
       <p className="muted hub-small">{l(setupHubText.relayNode)}</p>
