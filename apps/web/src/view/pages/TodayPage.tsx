@@ -10,6 +10,7 @@ import { Badge, ChannelName, Empty, ModeBadge, OnlineBadge, PostStatusBadge, Wri
 import { reloginMessage, requestRelogin } from './ChannelPage';
 import { MetricsInline } from './post-metrics';
 import { PostDetail } from './post-detail';
+import { Modal, useHasToasts, useToast } from '../ui-kit';
 
 const local = (path: string) => path.replace(/^https?:\/\/[^/]+/, '');
 /**
@@ -36,6 +37,8 @@ function AttentionCard({ item, today, posts }: { item: TodayItem; today: string;
   const [sent, setSent] = useState<string | null>(null);
   const done = sent === cardSignature(item);
   const [notice, setNotice] = useState<string>();
+  const notify = useToast();
+  const toasts = useHasToasts();
   const post = item.post ? posts.get(item.post.id) : undefined;
   const postActions = item.actions.filter(action => POST_ACTIONS.has(action.kind));
   // 「重新登入」 (§9.2 login card, E21): on every login card, and wherever the hub offers open_login. It opens the sign-in window on the
@@ -46,11 +49,11 @@ function AttentionCard({ item, today, posts }: { item: TodayItem; today: string;
   const label = (action: TodayItem['actions'][number]) => actionLabel(action, item, lang);
   async function call(path: string, body?: Record<string, unknown>) {
     setPending(true); setError(undefined); setNotice(undefined); setSent(null);
-    try { await write('POST', path, body ?? {}); setSent(cardSignature(item)); } catch (failure) { setError(failure); } finally { setPending(false); }
+    try { await write('POST', path, body ?? {}); setSent(cardSignature(item)); notify(l(hub.action.done)); } catch (failure) { setError(failure); } finally { setPending(false); }
   }
   async function relogin(channel: NonNullable<TodayItem['channel']>) {
     setPending(true); setError(undefined); setNotice(undefined);
-    try { setNotice(reloginMessage(l, await requestRelogin(write, channel.id), { machine: item.machine?.label ?? l(hub.common.unknownMachine), channel: channel.label })); }
+    try { const text = reloginMessage(l, await requestRelogin(write, channel.id), { machine: item.machine?.label ?? l(hub.common.unknownMachine), channel: channel.label }); notify(text); if (!toasts) setNotice(text); }
     catch (failure) { setError(failure); } finally { setPending(false); }
   }
   return <article className={`hub-attn sev-${item.severity}`} aria-labelledby={`attn-${item.id}`}>
@@ -72,14 +75,15 @@ function AttentionCard({ item, today, posts }: { item: TodayItem; today: string;
         ? <a key={action.kind} className="vs-btn" href={action.path}>{label(action)}</a>
         : action.path && action.method ? <button key={action.kind} type="button" className="vs-btn primary-soft" disabled={pending}
           onClick={() => void call(action.path!, action.body)}>{label(action)}</button> : null)}
-      {postActions.length > 0 && item.post && <button type="button" className="vs-btn primary-soft" aria-expanded={open} onClick={() => setOpen(!open)}>
+      {postActions.length > 0 && item.post && <button type="button" className="vs-btn primary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {postActions.map(label).join(' / ')}</button>}
       {!item.post && item.actions.some(action => action.kind === 'open') && <RouterLink to={local(item.web_url)} className="vs-btn">{label(item.actions.find(action => action.kind === 'open')!)}</RouterLink>}
     </div>
     {notice && <p className="vs-notice good" role="status">{notice}</p>}
-    {done && <p className="vs-notice good" role="status">{l(hub.action.done)}</p>}
+    {done && !toasts && <p className="vs-notice good" role="status">{l(hub.action.done)}</p>}
     <WriteError error={error} />
-    {open && item.post && <div className="hub-attn-detail"><PostDetail postId={item.post.id} compact /></div>}
+    {/* E67: the post and its approve / reject / reschedule buttons open in a dialog over Today. */}
+    {item.post && <Modal open={open} size="lg" title={text.title} onClose={() => setOpen(false)}><PostDetail postId={item.post.id} compact /></Modal>}
   </article>;
 }
 

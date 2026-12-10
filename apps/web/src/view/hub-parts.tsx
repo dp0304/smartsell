@@ -10,6 +10,7 @@ import type { PostAction, PostDetailView, PostPause, PostStatus } from './data/h
 import { RouterLink, useText } from './parts';
 import { hub, jobStatusText, loginText, modeText, ownerErrorText, postStatusText, postStatusTone, providerText } from './hub-copy';
 import './pages/hub.css';
+import { Modal, useHasToasts, useToast } from './ui-kit';
 
 /** Shared pieces of the phase 1 pages (Today, machines, channels, posts). */
 
@@ -195,7 +196,10 @@ export function PostActions({ detail, compact = false }: { detail: PostDetailVie
   const [panel, setPanel] = useState<Panel>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ failure: unknown; action: PostAction }>();
-  const [done, setDone] = useState<{ tone: 'good' | 'warning'; text: string }>();
+  const [done, setDoneState] = useState<{ tone: 'good' | 'warning'; text: string }>();
+  const notify = useToast();
+  const toasts = useHasToasts();
+  const setDone = (value: { tone: 'good' | 'warning'; text: string } | undefined) => { setDoneState(value); if (value) notify(value.text, value.tone); };
   const post = detail.post;
   const job = detail.task;
   const machine = post.machine?.name ?? l(hub.common.unknownMachine);
@@ -242,13 +246,15 @@ export function PostActions({ detail, compact = false }: { detail: PostDetailVie
   return <div className="hub-actions">
     <div className="vs-actions">
       {detail.actions.map(action => <button key={action} type="button" disabled={pending}
-        className={`vs-btn ${['approve', 'confirm_result', 'resume', 'retry'].includes(action) ? 'primary-soft' : ''} ${['force_release', 'cancel', 'reject'].includes(action) ? 'ghost' : ''}`}
-        aria-expanded={!immediate.has(action) ? panel === action : undefined}
-        onClick={() => immediate.has(action) ? void run(action) : setPanel(panel === action ? null : action)}>{l(hub.action[action])}</button>)}
+        className={`vs-btn ${action === 'approve' ? 'primary' : ['confirm_result', 'resume', 'retry'].includes(action) ? 'primary-soft' : ''} ${['force_release', 'cancel', 'reject'].includes(action) ? 'ghost' : ''}`}
+        aria-haspopup={!immediate.has(action) ? 'dialog' : undefined}
+        onClick={() => { setError(undefined); if (immediate.has(action)) void run(action); else setPanel(action); }}>{l(hub.action[action])}</button>)}
       {compact && <RouterLink to={`${base}/posts/${encodeURIComponent(post.post_id)}`} className="vs-btn ghost">{l(hub.post.openFull)}</RouterLink>}
     </div>
     {!compact && <p className="muted hub-small">{l(hub.action.humanOnly)}</p>}
-    {panel && <form className="hub-panel" onSubmit={event => void run(panel, event)}>
+    {/* E67: every action that needs a choice or a confirmation opens in a dialog. */}
+    <Modal open={!!panel} size="sm" title={panel ? l(hub.action[panel]) : ''} onClose={() => setPanel(null)} busy={pending}>
+    {panel && <form className="hub-modal-form" onSubmit={event => void run(panel, event)}>
       {panel === 'cancel' && <><p>{l(hub.action.cancelHint)}</p><label className="hub-field">{l(hub.action.reason)}<input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label></>}
       {panel === 'reject' && <label className="hub-field">{l(hub.action.reason)}<input value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label>}
       {panel === 'reschedule' && <><p>{fill(l(hub.action.rescheduleHint), { zone })}</p>
@@ -262,14 +268,17 @@ export function PostActions({ detail, compact = false }: { detail: PostDetailVie
         <label className="hub-check"><input type="checkbox" checked={sure} onChange={event => setSure(event.target.checked)} />{l(hub.action.markCheck)}</label></>}
       {panel === 'force_release' && <><p>{fill(l(hub.action.forceHint), { machine })}</p><p>{l(hub.action.forceType)}</p><blockquote className="hub-quote">{forceText}</blockquote>
         <label className="hub-field"><span className="vs-sr">{l(hub.action.forceType)}</span><input value={typed} onChange={event => setTyped(event.target.value)} /></label></>}
-      <div className="vs-actions">
-        <button className="vs-btn primary-soft" type="submit" disabled={pending || (panel === 'mark_not_published' && !sure) || (panel === 'force_release' && typed.trim() !== forceText)}>
+      <WriteError error={error?.failure} action={error?.action} subject={{ provider: post.channel.provider, handle: post.channel.handle }} />
+      <div className="vs-actions hub-modal-actions">
+        <button className="vs-btn" type="button" onClick={() => setPanel(null)}>{l(hub.common.cancel)}</button>
+        <button className={`vs-btn ${['cancel', 'reject', 'force_release', 'mark_not_published'].includes(panel) ? 'danger solid' : 'primary'}`} type="submit"
+          disabled={pending || (panel === 'mark_not_published' && !sure) || (panel === 'force_release' && typed.trim() !== forceText)}>
           {pending ? l(hub.common.sending) : l(hub.action.confirm)}</button>
-        <button className="vs-btn ghost" type="button" onClick={() => setPanel(null)}>{l(hub.common.close)}</button>
       </div>
     </form>}
-    {done && <p className={`vs-notice ${done.tone}`} role={done.tone === 'good' ? 'status' : 'alert'}>{done.text}</p>}
-    <WriteError error={error?.failure} action={error?.action} subject={{ provider: post.channel.provider, handle: post.channel.handle }} />
+    </Modal>
+    {done && !toasts && <p className={`vs-notice ${done.tone}`} role={done.tone === 'good' ? 'status' : 'alert'}>{done.text}</p>}
+    {!panel && <WriteError error={error?.failure} action={error?.action} subject={{ provider: post.channel.provider, handle: post.channel.handle }} />}
   </div>;
 }
 

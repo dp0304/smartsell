@@ -340,7 +340,7 @@ test('WV-2/WV-9: a lapsed approval card offers 改到…; a card button that sen
       actions: [{ kind: 'check_login', label: '檢查登入', method: 'POST', path: '/hub/channels/c-1/check', body: {} }, { kind: 'open', label: '開啟帳號' }], web_url: url('/channels/c-1') },
   ] };
   const out = await render('', { '/views/today': data });
-  assert.match(out, /<button type="button" class="vs-btn primary-soft" aria-expanded="false">改到…<\/button>/);
+  assert.match(out, /<button type="button" class="vs-btn primary" aria-haspopup="dialog">改到…<\/button>/, 'E67: the post opens in a dialog');
   assert.doesNotMatch(out, />核准 \/ 駁回</);
   assert.match(out, /<button type="button" class="vs-btn primary-soft">檢查登入<\/button>/);
   const { cardSignature } = await import('./TodayPage');
@@ -496,4 +496,17 @@ test('E62 channel page: usual posting times, groups and the sign-off are in the 
   assert.match(english, /Sign-off \(added to the end of every caption\)/);
   // A channel saved before E62 has none of the three fields and still renders.
   assert.match(await render('/channels/c-1', { ...reads, '/views/channels/c-1': channel }), /固定發文時段/);
+});
+
+test('E67 channel page: four tabs (總覽, 發布設定, 代按與暫停, 試跑與工具); only 總覽 shows, the rest stay rendered but hidden; 換機器 and 暫停 open dialogs', async () => {
+  const out = await render('/channels/c-1', { '/views/channels/c-1': channel, '/views/machines': [machine], '/views/media/recent': [] });
+  const tabs = [...out.matchAll(/role="tab"[^>]*aria-selected="(true|false)"[^>]*>([^<]+)/g)].map(match => [match[2], match[1]]);
+  assert.deepEqual(tabs, [['總覽', 'true'], ['發布設定', 'false'], ['代按與暫停', 'false'], ['試跑與工具', 'false']]);
+  const panels = [...out.matchAll(/role="tabpanel"[^>]*?(hidden="")?>/g)].map(match => !!match[1]);
+  assert.deepEqual(panels, [false, true, true, true]);
+  assert.match(out, /aria-haspopup="dialog">換機器</);
+  assert.match(out, /class="vs-btn danger" aria-haspopup="dialog">暫停這個帳號</);
+  assert.doesNotMatch(out, /<dialog/, 'no dialog is open until a button is pressed');
+  const settings = await render('/channels/c-1?tab=settings', { '/views/channels/c-1': channel, '/views/machines': [machine], '/views/media/recent': [] });
+  assert.match(settings, /aria-selected="true"[^>]*>發布設定/, 'the tab is in the URL');
 });

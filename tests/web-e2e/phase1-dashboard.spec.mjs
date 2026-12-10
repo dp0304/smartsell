@@ -49,12 +49,12 @@ test('Today: the owner approves a post Codex scheduled, inline from 要你處理
   await expect(row).toContainText('要你按發布');
   await expect(row).toContainText('待你核准');
 
-  // Approve inline: the card opens the post's own actions (§9.2 approval card, §5.14).
+  // E67: the card opens the post's own actions in a dialog (§9.2 approval card, §5.14).
   const toggle = card.getByRole('button', { name: '核准 / 駁回', exact: true });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
   await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(card).toContainText('待你核准');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog')).toContainText('待你核准');
   const approved = responseFor(page, 'POST', `${ws.root}/publish-targets/${post.post_id}/approve`);
   await card.getByRole('button', { name: '核准', exact: true }).click();
   const response = await approved;
@@ -104,6 +104,9 @@ test('Channel page: 代按發布 needs the box checked and the handle typed, and
   const checklist = main.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: '就緒清單', exact: true }) });
   const riskItem = checklist.getByRole('listitem').filter({ hasText: '已確認代按發布的風險' });
   await expect(riskItem).toContainText('否');
+  // E67: consent and pause live on their own tab.
+  await main.getByRole('tab', { name: '代按與暫停' }).click();
+  await expect(page).toHaveURL(`${ws.app}/channels/${channelId}?tab=safety`);
   const risk = main.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: '代按發布', exact: true }) });
   await expect(risk).toContainText('尚未同意：到點會停在發布前，等你在機器上按「發布」。');
   const accept = risk.getByRole('button', { name: '同意並允許代按發布', exact: true });
@@ -126,7 +129,9 @@ test('Channel page: 代按發布 needs the box checked and the handle typed, and
   expect(response.request().postDataJSON()).toEqual({ terms_version: RISK_TERMS_VERSION, typed_handle: 'FIXTURE_X' });
   await expect(risk.getByText(/^已同意（.+）$/)).toBeVisible();
   await expect(risk.getByRole('button', { name: '撤回同意', exact: true })).toBeVisible();
+  await main.getByRole('tab', { name: /^總覽/ }).click();
   await expect(riskItem).toContainText('是');
+  await main.getByRole('tab', { name: '代按與暫停' }).click();
   await expect(header).toContainText('Worker 自動發');
   expect(await ws.rest('GET', `/views/channels/${channelId}`)).toMatchObject({ risk_ack_current: true, effective_mode: 'auto',
     risk_ack: expect.objectContaining({ terms_version: RISK_TERMS_VERSION }) });
@@ -136,9 +141,12 @@ test('Channel page: 代按發布 needs the box checked and the handle typed, and
   // Withdrawing goes back to stopping before Post.
   const cleared = responseFor(page, 'DELETE', `${ws.root}/hub/channels/${channelId}/risk-ack`);
   await risk.getByRole('button', { name: '撤回同意', exact: true }).click();
+  // E67: withdrawing asks first.
+  await page.getByRole('dialog').getByRole('button', { name: '撤回同意', exact: true }).click();
   expect((await cleared).status()).toBe(200);
   await expect(risk).toContainText('尚未同意：到點會停在發布前，等你在機器上按「發布」。');
   await expect(header).toContainText('要你按發布');
+  await main.getByRole('tab', { name: /^總覽/ }).click();
   await expect(riskItem).toContainText('否');
   expect(await ws.rest('GET', `/views/channels/${channelId}`)).toMatchObject({ risk_ack_current: false, effective_mode: 'assist' });
 });
@@ -183,7 +191,7 @@ test('Post page: timeline from the machine, then the owner reschedules and cance
   const update = await rescheduled;
   expect(update.status(), await update.text()).toBe(200);
   expect(update.request().postDataJSON()).toEqual({ action: 'reschedule', when: `${day} 10:30`, timezone: 'UTC' });
-  await expect(actions.getByRole('status')).toHaveText('已送出。');
+  await expect(page.locator('.ui-toasts')).toContainText('已送出。');
   await expect(main.locator('.hub-post-head')).toContainText('10:30');
   expect((await ws.rest('GET', `/views/posts/${post.post_id}`)).post).toMatchObject({ scheduled_at: `${day}T10:30:00.000Z`, status: 'scheduled' });
 
@@ -299,7 +307,8 @@ test('Today: approving while the machine is paused says why nothing was approved
   expect(response.status(), await response.text()).toBe(200);
   expect((await response.json()).data.decision_status).toBe('blocked');
   // Before: a green 「已送出。」 although no decision was recorded.
-  const notice = card.getByRole('alert');
+  // E67: the result is a toast.
+  const notice = page.locator('.ui-toasts');
   await expect(notice).toContainText('沒有核准：');
   await expect(notice).toContainText('Mac-B 已暫停');
   await expect(card.getByText('已送出。', { exact: true })).toHaveCount(0);
@@ -325,7 +334,7 @@ test('Today: 檢查登入 on a login card stays usable after one success while t
     const sent = responseFor(page, 'POST', `${ws.root}/hub/channels/${channelId}/check`);
     await button.click();
     expect((await sent).status()).toBe(200);
-    await expect(card.getByRole('status')).toHaveText('已送出。');
+    await expect(page.locator('.ui-toast').last()).toHaveText('已送出。');
     // Before: the button turned into a disabled 「已送出。」 until the page was opened again.
     await expect(button).toBeEnabled();
   }
@@ -345,6 +354,8 @@ test('Post page: moving to another post from the bell, and back, starts each pag
   const actions = main.getByRole('region', { name: '動作', exact: true });
   await actions.getByRole('button', { name: '改到…', exact: true }).click();
   await expect(actions.getByLabel('新的時間')).toHaveValue(`${first.day}T09:00`);
+  // E67: 改到… is a dialog; it closes before the owner can reach the bell.
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: /^通知/ }).click();
   await page.getByRole('dialog', { name: '通知', exact: true }).locator(`a[href="/app/${ws.id}/posts/${second.post.post_id}"]`).first().click();
@@ -403,6 +414,7 @@ test('Channel page: the channel time zone is picked on the page and saved with t
   await page.goto(`${ws.app}/channels/${channelId}`);
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1, name: '@fixture_x', exact: true })).toBeVisible();
+  await main.getByRole('tab', { name: '發布設定' }).click();
   await expect(main.getByRole('spinbutton', { name: /^遲到上限/ })).toHaveAttribute('min', '2');
   const zone = main.getByRole('combobox', { name: /^時區/ });
   await expect(zone).toHaveValue(before.settings.timezone);

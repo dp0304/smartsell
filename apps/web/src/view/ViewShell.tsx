@@ -16,6 +16,8 @@ import { canSetUp } from './pages/setup-data';
 import { hub } from './hub-copy';
 import { AlertBell } from './pages/NotificationsPage';
 import { useDeveloperMode, useShowMoreModules } from '../preferences';
+import { InteractionProvider } from './ui-kit';
+import './ui-kit.css';
 import './setup-entry.css';
 
 /** Core navigation (phase1-design §9.1, owner decision: core only). */
@@ -123,7 +125,7 @@ export function SetupShell() {
       <Language />
       <SignOut />
     </header>
-    <main className="vs-content"><Outlet /></main>
+    <main className="vs-content"><InteractionProvider><Outlet /></InteractionProvider></main>
   </div>;
 }
 
@@ -197,7 +199,7 @@ export function ViewShell() {
         <AlertBell />
         <Language />
       </header>
-      <main className="vs-content" id="vs-content" ref={content} tabIndex={-1}><Outlet /></main>
+      <main className="vs-content" id="vs-content" ref={content} tabIndex={-1}><InteractionProvider><Outlet /></InteractionProvider></main>
     </div>
   </div>;
 }

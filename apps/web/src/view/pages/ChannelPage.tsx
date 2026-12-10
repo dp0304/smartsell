@@ -15,6 +15,7 @@ import { READINESS_KEYS } from './ChannelsPage';
 import { ChannelMetricsSetting } from './post-metrics';
 import { SessionTransferSection } from './SessionTransfer';
 import { ChannelCommentsSection } from './ChannelComments';
+import { Modal, Tabs, useConfirm, useHasToasts, useToast } from '../ui-kit';
 
 // ---------- 「重新登入」 (E21, §8.16 step 7): shared with Today's login card ----------
 
@@ -58,9 +59,12 @@ function useAction() {
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState<unknown>();
   const [message, setMessage] = useState<string>();
+  const notify = useToast();
+  const toasts = useHasToasts();
+  // E67: a result is a short toast; without the toast layer (tests, embeds) it stays an inline notice.
   async function run(key: string, call: () => Promise<string | undefined>) {
     setPending(key); setError(undefined); setMessage(undefined);
-    try { setMessage(await call()); } catch (failure) { setError(failure); } finally { setPending(undefined); }
+    try { const done = await call(); if (done) notify(done); if (!toasts) setMessage(done); } catch (failure) { setError(failure); } finally { setPending(undefined); }
   }
   return { write, pending, error, message, run, setError };
 }
@@ -84,22 +88,25 @@ function HeaderTools({ channel }: { channel: ChannelDetail }) {
       })}>{l(hub.channels.checkLogin)}</button>
       <button type="button" className="vs-btn" disabled={!!pending || !channel.machine} onClick={() => void run('relogin', async () =>
         reloginMessage(l, await requestRelogin(write, channel.channel_id), { machine, channel: label }))}>{l(RELOGIN.button)}</button>
-      <button type="button" className="vs-btn" aria-expanded={binding} onClick={() => setBinding(!binding)}>{l(hub.channels.bind)}</button>
+      <button type="button" className="vs-btn" aria-haspopup="dialog" onClick={() => setBinding(true)}>{l(hub.channels.bind)}</button>
     </div>
     {channel.machine && ['login_required', 'identity_mismatch', 'challenge'].includes(channel.login.state) && <p className="hub-callout critical">
       {tr(l, loginText, channel.login.state)}：{fill(l(RELOGIN.hint), { machine })}</p>}
-    {binding && <form className="hub-panel" onSubmit={(event: FormEvent) => { event.preventDefault(); void run('bind', async () => {
+    <Modal open={binding} title={l(hub.channels.bindTitle)} onClose={() => setBinding(false)} busy={pending === 'bind'}>
+    <form className="hub-modal-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void run('bind', async () => {
       await write('PUT', `/hub/channels/${id}/machine`, { device_id: device, owned_account_confirmed: true }); setBinding(false); return l(hub.action.done);
     }); }}>
-      <h3>{l(hub.channels.bindTitle)}</h3>
       <p>{l(hub.channels.bindHint)}</p>
       <label className="hub-field">{l(hub.common.machine)}<select required value={device} onChange={event => setDevice(event.target.value)}>
         <option value="" disabled>—</option>
         {(machines.value ?? []).filter(item => item.machine_id !== channel.machine?.id).map(item => <option key={item.machine_id} value={item.machine_id}>{item.name}{item.paused ? ` (${l(hub.common.paused)})` : item.online ? '' : ` (${l(hub.common.offline)})`}</option>)}
       </select></label>
       <label className="hub-check"><input type="checkbox" checked={owned} onChange={event => setOwned(event.target.checked)} />{l(hub.channels.ownedConfirm)}</label>
-      <div className="vs-actions"><button className="vs-btn primary-soft" type="submit" disabled={!device || !owned || pending === 'bind'}>{l(hub.action.confirm)}</button></div>
-    </form>}
+      <div className="vs-actions hub-modal-actions"><button type="button" className="vs-btn" onClick={() => setBinding(false)}>{l(hub.common.cancel)}</button>
+        <button className="vs-btn primary" type="submit" disabled={!device || !owned || pending === 'bind'}>{l(hub.action.confirm)}</button></div>
+      {binding && <WriteError error={error} />}
+    </form>
+    </Modal>
     {active && <div className="hub-callout critical"><p>{l(hub.channels.bindActive)}</p>
       <ul>{active.map(postId => <li key={postId}><RouterLink to={`${base}/posts/${encodeURIComponent(postId)}`}>{l(hub.common.openPost)} {postId.slice(0, 8)}</RouterLink></li>)}</ul></div>}
     {message && <p className="vs-notice good" role="status">{message}</p>}
@@ -126,6 +133,7 @@ function NoticeSection({ channel }: { channel: ChannelDetail }) {
 function RiskSection({ channel }: { channel: ChannelDetail }) {
   const { l, lang } = useText();
   const { write, pending, error, message, run } = useAction();
+  const ask = useConfirm();
   const [checked, setChecked] = useState(false);
   const [typed, setTyped] = useState('');
   if (!channel.risk_ack_required || !channel.risk_terms) return null;
@@ -141,7 +149,10 @@ function RiskSection({ channel }: { channel: ChannelDetail }) {
       : draftMode ? l(hub.channels.riskDraft) : ack ? l(hub.channels.riskOutdated) : l(hub.channels.riskNone)}</p>
     {channel.risk_ack_current ? <>
       <p className="muted hub-small">{l(hub.channels.riskWithdrawHint)}</p>
-      <button type="button" className="vs-btn ghost" disabled={!!pending} onClick={() => void run('clear', async () => { await write('DELETE', `/hub/channels/${id}/risk-ack`); return l(hub.action.done); })}>{l(hub.channels.riskWithdraw)}</button>
+      <button type="button" className="vs-btn ghost" disabled={!!pending} onClick={() => void (async () => {
+        if (!await ask({ title: l(hub.channels.riskWithdraw), body: l(hub.channels.riskWithdrawHint), danger: true, confirm: l(hub.channels.riskWithdraw) })) return;
+        await run('clear', async () => { await write('DELETE', `/hub/channels/${id}/risk-ack`); return l(hub.action.done); });
+      })()}>{l(hub.channels.riskWithdraw)}</button>
     </> : !channel.handle ? <p className="hub-callout warn">{l(hub.channels.riskNeedsHandle)}</p> : <form className="hub-panel" onSubmit={(event: FormEvent) => { event.preventDefault(); void run('ack', async () => {
       await write('POST', `/hub/channels/${id}/risk-ack`, { terms_version: terms.version, typed_handle: typed.trim() }); return l(hub.action.done);
     }); }}>
@@ -166,13 +177,17 @@ function PauseSection({ channel }: { channel: ChannelDetail }) {
       by: pause.by === 'agent' ? l(hub.channels.by_agent) : l(hub.channels.by_person), reason: pause.reason || '—' })}</p>
       <RouterLink to={pause.resume_web_url.replace(/^https?:\/\/[^/]+/, '')} className="vs-btn">{l(hub.channels.resumeLink)}</RouterLink></div>
       : <><p className="muted">{l(hub.channels.notPaused)}</p>
-        {!open ? <button type="button" className="vs-btn ghost" onClick={() => setOpen(true)}>{l(hub.channels.pauseThis)}</button>
-          : <form className="hub-panel" onSubmit={(event: FormEvent) => { event.preventDefault(); void run('pause', async () => {
+        <button type="button" className="vs-btn danger" aria-haspopup="dialog" onClick={() => setOpen(true)}>{l(hub.channels.pauseThis)}</button>
+        <Modal open={open} size="sm" title={l(hub.channels.pauseThis)} onClose={() => setOpen(false)} busy={pending === 'pause'}>
+          <form className="hub-modal-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void run('pause', async () => {
             await write('POST', '/hub/pause', { scope: 'channel', id: channel.channel_id, reason: reason.trim() }); setOpen(false); return l(hub.action.done);
           }); }}>
-            <label className="hub-field">{l(hub.machines.pauseReason)}<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
-            <div className="vs-actions"><button className="vs-btn danger" type="submit" disabled={!reason.trim() || !!pending}>{l(hub.channels.pauseThis)}</button></div>
-          </form>}</>}
+            <label className="hub-field">{l(hub.machines.pauseReason)}<input required autoFocus maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
+            <div className="vs-actions hub-modal-actions"><button type="button" className="vs-btn" onClick={() => setOpen(false)}>{l(hub.common.cancel)}</button>
+              <button className="vs-btn danger solid" type="submit" disabled={!reason.trim() || !!pending}>{l(hub.channels.pauseThis)}</button></div>
+            {open && <WriteError error={error} />}
+          </form>
+        </Modal></>}
     {message && <p className="vs-notice good" role="status">{message}</p>}
     <WriteError error={error} />
   </Section>;
@@ -319,6 +334,13 @@ function DryRun({ channel }: { channel: ChannelDetail }) {
 }
 
 /** /app/:ws/channels/:id — readiness, notice, posting mode, risk acknowledgement, pause, limits, defaults, dry run, posts (§9.4). */
+const CHANNEL_TABS = {
+  label: ['帳號分頁', 'Channel sections'], overview: ['總覽', 'Overview'], settings: ['發布設定', 'Posting settings'],
+  safety: ['代按與暫停', 'Consent and pause'], tools: ['試跑與工具', 'Dry run and tools'],
+} as const;
+/** Unfinished readiness steps, shown on the 總覽 tab. */
+const todoCount = (channel: ChannelDetail) => READINESS_KEYS.filter(key => (key !== 'defaults_ready' || channel.provider === 'tiktok') && !channel.readiness[key]).length;
+
 export function ChannelPage() {
   const { id = '' } = useParams();
   const { l, lang } = useText();
@@ -333,7 +355,7 @@ export function ChannelPage() {
       {channel && <><ChannelName provider={channel.provider} handle={null} /><LoginBadge state={channel.login.state} /><ModeBadge mode={channel.effective_mode} /></>}
     </PageHeader>
     <Loaded read={read}>{channel => <div className="hub-detail">
-      <section className="vs-card">
+      <section className="vs-card hub-summary">
         <dl className="hub-facts">
           <div><dt>{l(hub.common.machine)}</dt><dd>{channel.machine ? <><RouterLink to={`${base}/machines/${encodeURIComponent(channel.machine.id)}`}>{channel.machine.name}</RouterLink> <OnlineBadge online={channel.machine.online} paused={channel.machine.paused} /></> : l(hub.channels.noMachine)}</dd></div>
           <div><dt>{l(hub.channels.login)}</dt><dd><LoginBadge state={channel.login.state} />{channel.login.checked_at && <small className="muted"> · {localLabel(isoLocal(channel.login.checked_at, channel.timezone), today, lang)}</small>}</dd></div>
@@ -343,26 +365,35 @@ export function ChannelPage() {
         <HeaderTools channel={channel} />
       </section>
       {channel.blockers.length > 0 && <div className="hub-callout critical" role="note"><ul>{channel.blockers.map(blocker => <li key={blocker.code}>{channelBlockerText(blocker, channel.machine?.name, lang)}</li>)}</ul></div>}
-      <div className="vs-columns">
-        <Section title={l(hub.channels.checklist)}><Readiness channel={channel} /></Section>
-        <NoticeSection channel={channel} />
-      </div>
-      <RiskSection channel={channel} />
-      <SettingsForm channel={channel} />
-      <PauseSection channel={channel} />
-      <ChannelMetricsSetting channelId={channel.channel_id} timezone={channel.timezone} />
-      <DryRun channel={channel} />
-      <SessionTransferSection channelId={channel.channel_id} provider={channel.provider} machine={channel.machine} />
-      <ChannelCommentsSection channelId={channel.channel_id} />
-      <Section title={l(hub.channels.posts)}>
-        {channel.posts.length ? <ul className="hub-rows">{channel.posts.map(post => <li key={post.post_id}>
-          <RouterLink to={`${base}/posts/${encodeURIComponent(post.post_id)}`} className="hub-row">
-            <span className="hub-row-time">{localLabel(isoLocal(post.scheduled_at, channel.timezone) ?? post.local_time, today, lang)}</span>
-            <span className="hub-row-main"><span>{post.caption_excerpt || l(hub.common.noCaption)}</span><small className="muted">{post.machine?.name ?? l(hub.common.manual)}</small></span>
-            <span className="hub-row-tags"><PostStatusBadge status={post.status} />{pauseOf(post) && <Badge tone="warning">{l(hub.common.paused)}</Badge>}</span>
-          </RouterLink></li>)}</ul> : <Empty>{l(hub.channels.noPosts)}</Empty>}
-      </Section>
-      <p className="muted hub-small"><Badge tone="neutral">{channel.settings.chrome_profile_key}</Badge> {l(hub.machines.profile)}</p>
+      {/* E67: one tab per job instead of every section on one long page. */}
+      <Tabs label={l(CHANNEL_TABS.label)} tabs={[
+        { id: 'overview', label: l(CHANNEL_TABS.overview), badge: todoCount(channel) ? <span className="vs-badge">{todoCount(channel)}</span> : undefined, content: <>
+          <div className="vs-columns">
+            <Section title={l(hub.channels.checklist)}><Readiness channel={channel} /></Section>
+            <NoticeSection channel={channel} />
+          </div>
+          <Section title={l(hub.channels.posts)}>
+            {channel.posts.length ? <ul className="hub-rows">{channel.posts.map(post => <li key={post.post_id}>
+              <RouterLink to={`${base}/posts/${encodeURIComponent(post.post_id)}`} className="hub-row">
+                <span className="hub-row-time">{localLabel(isoLocal(post.scheduled_at, channel.timezone) ?? post.local_time, today, lang)}</span>
+                <span className="hub-row-main"><span>{post.caption_excerpt || l(hub.common.noCaption)}</span><small className="muted">{post.machine?.name ?? l(hub.common.manual)}</small></span>
+                <span className="hub-row-tags"><PostStatusBadge status={post.status} />{pauseOf(post) && <Badge tone="warning">{l(hub.common.paused)}</Badge>}</span>
+              </RouterLink></li>)}</ul> : <Empty>{l(hub.channels.noPosts)}</Empty>}
+          </Section>
+        </> },
+        { id: 'settings', label: l(CHANNEL_TABS.settings), content: <SettingsForm channel={channel} /> },
+        { id: 'safety', label: l(CHANNEL_TABS.safety), badge: channel.pause ? <span className="vs-badge">!</span> : undefined, content: <>
+          <RiskSection channel={channel} />
+          <PauseSection channel={channel} />
+        </> },
+        { id: 'tools', label: l(CHANNEL_TABS.tools), content: <>
+          <DryRun channel={channel} />
+          <ChannelMetricsSetting channelId={channel.channel_id} timezone={channel.timezone} />
+          <SessionTransferSection channelId={channel.channel_id} provider={channel.provider} machine={channel.machine} />
+          <ChannelCommentsSection channelId={channel.channel_id} />
+          <p className="muted hub-small"><Badge tone="neutral">{channel.settings.chrome_profile_key}</Badge> {l(hub.machines.profile)}</p>
+        </> },
+      ]} />
     </div>}</Loaded>
   </>;
 }
