@@ -19,7 +19,12 @@ export type RemoteAction =
   | { kind: 'press'; key: string }
   | { kind: 'scroll'; dy: number; dx?: number }
   | { kind: 'back' }
-  | { kind: 'wait'; ms: number };
+  | { kind: 'wait'; ms: number }
+  /** E66: put media the owner uploaded to the hub into the page's file input (the hub resolved media_ids into files). */
+  | { kind: 'upload'; ref?: string; files: RemoteFile[] };
+
+/** One hub media file for an upload step; `grant` lets this machine download it for a few minutes. */
+export interface RemoteFile { file_id: string; sha256: string; bytes: number; filename: string; mime: string; grant: string }
 
 export type RemoteCommand =
   | { op: 'open'; url: string }
@@ -67,6 +72,8 @@ export interface RemoteSessionsOptions {
   allowLoopbackHttp?: boolean;
   sleep(ms: number): Promise<void>;
   now?(): number;
+  /** E66: the local path of a hub media file (downloaded with the grant the hub gave for this step). */
+  mediaFile?(file: RemoteFile): Promise<string>;
   /** Sessions close after this much idle time (default 10 minutes). */
   idleMs?: number;
   /** At most this many open sessions (tabs) per machine (default 3). */
@@ -164,6 +171,15 @@ export class RemoteSessions {
         case 'scroll': await page.scrollBy(Math.max(-5000, Math.min(5000, action.dx ?? 0)), Math.max(-5000, Math.min(5000, action.dy))); return;
         case 'back': await page.back(); return;
         case 'wait': await this.options.sleep(Math.max(0, Math.min(10_000, action.ms))); return;
+        case 'upload': {
+          if (!this.options.mediaFile) throw new RemoteError('INVALID_ACTION', 'This Worker cannot upload files; update the SmartSell Worker.');
+          if (!Array.isArray(action.files) || !action.files.length || action.files.length > 4) throw new RemoteError('INVALID_ACTION', 'upload needs 1 to 4 media files.');
+          const paths: string[] = [];
+          for (const file of action.files) paths.push(await this.options.mediaFile(file));
+          const input = await this.#fileInput(session, action.ref);
+          await page.setFiles(input, paths);
+          return;
+        }
         default: throw new RemoteError('INVALID_ACTION', 'Unknown action.');
       }
     } catch (error) {
@@ -171,6 +187,30 @@ export class RemoteSessions {
       if (error instanceof OffOriginError) throw new RemoteError('SITE_NOT_ALLOWED', 'That leads to a site the owner did not allow.');
       throw error;
     }
+  }
+
+  /**
+   * E66: the file input for an upload. A ref may name the input itself or a button/area around it; without a ref the
+   * input inside an open dialog wins (a compose window), else the first one on the page. Hidden inputs count: sites
+   * hide them behind an "add photo" button.
+   */
+  async #fileInput(session: Session, ref: string | undefined) {
+    const { page } = session;
+    const node = this.#node(session, ref);
+    if (node) {
+      const self = await page.attribute(node, 'type');
+      if (self === 'file') return node;
+      const inside = await page.queryCss('input[type=file]', { within: node, visible: false });
+      if (inside.length) return inside[0];
+    }
+    const dialogs = await page.queryCss('[role=dialog], dialog[open]', { visible: true });
+    for (const dialog of dialogs.reverse()) {
+      const inside = await page.queryCss('input[type=file]', { within: dialog, visible: false });
+      if (inside.length) return inside[0];
+    }
+    const all = await page.queryCss('input[type=file]', { visible: false });
+    if (!all.length) throw new RemoteError('INVALID_ACTION', 'There is no file input on this page. Open the compose window (or click its "add photo/video" button) first, then upload.');
+    return all[0];
   }
 
   async #snapshot(session: Session): Promise<RemoteSnapshot> {

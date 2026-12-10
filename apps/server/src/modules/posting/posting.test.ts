@@ -709,3 +709,28 @@ test('E65 a post without media_ids is a text-only post on X; TikTok and a post w
     captions: { default: { text: 'Hi' } } }))).code, 'MEDIA_REQUIRED', 'TikTok needs a video');
   assert.doesNotThrow(() => parseToolArgs('post_schedule', { channel_ids: [w.x.account.id], when: 'now', captions: { default: { text: 'Hi' } } }));
 });
+
+// ---------- E66: browser upload step ----------
+
+test('E66 browser upload: media_ids become stored files; only the granted machine may download them, for a few minutes', async t => {
+  const w = world();
+  t.after(w.restore);
+  const { remoteUploadFiles } = await import('../../integration/mcp-hub-tools.js');
+  const { RemoteBroker, setRemoteBrokerForTests, remoteBroker } = await import('../remote/broker.js');
+  const { authorizeMediaRead } = await import('../worker/media.js');
+  let clock = 1_000_000;
+  setRemoteBrokerForTests(new RemoteBroker({ now: () => clock }));
+  t.after(() => setRemoteBrokerForTests(undefined));
+  const [file] = remoteUploadFiles(w.ctx, [w.video.id as string]);
+  assert.deepEqual([file!.mime, file!.bytes, file!.filename], ['video/mp4', 31_457_280, 'video.mp4']);
+  w.ctx.update('file_object', file!.file_id, { storage_key: 'objects/video' });
+  const grant = remoteBroker().grantMedia(w.ctx.workspaceId, 'device-a', [file!.file_id]);
+  const read = (device: string, fileId = file!.file_id, fence = 1) => authorizeMediaRead(w.ctx, { id: device } as Loose, { fileId, jobId: grant, fence });
+  assert.equal(read('device-a').storage_key, 'objects/video');
+  assert.throws(() => read('device-b'), /MEDIA_FORBIDDEN|not assigned/, 'another machine is refused');
+  assert.throws(() => read('device-a', 'other-file'), /not assigned/, 'a file outside the grant is refused');
+  clock += 11 * 60_000;
+  assert.throws(() => read('device-a'), /not assigned/, 'the grant expires');
+  assert.equal((await problemOf(Promise.resolve().then(() => remoteUploadFiles(w.ctx, ['0b8e6c2a-1f7d-4c39-9a51-6f0c2d7e8a11'])))).code, 'MEDIA_NOT_FOUND');
+  assert.doesNotThrow(() => parseToolArgs('browser_act', { session_id: '9d1e2f3a-4b5c-4d6e-8f70-1a2b3c4d5e6f', action: { kind: 'upload', media_ids: [w.video.id] } }));
+});

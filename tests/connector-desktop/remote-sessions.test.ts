@@ -2,7 +2,7 @@
 // Agent opens an allowed page, reads elements with refs and a screenshot, types a stock value and clicks Save; the
 // write is read back on the next snapshot. Sites the owner did not allow are refused, also when a link leads there.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,7 @@ describe('remote sessions in the owner\'s Chrome', { skip: ownChromeUnavailable(
   let sessions: RemoteSessions;
   let stock = 7;
   let snap: RemoteSnapshot;
+  const uploads: string[] = [];
 
   before(async () => {
     elsewhere = await listen((_request, response) => { response.setHeader('content-type', 'text/html'); response.end('<h1>Somewhere else</h1>'); });
@@ -54,6 +55,15 @@ describe('remote sessions in the owner\'s Chrome', { skip: ownChromeUnavailable(
         return;
       }
       response.setHeader('content-type', 'text/html; charset=utf-8');
+      if (request.url === '/compose') {
+        // E66: a compose window like X's: the file input inside the dialog is hidden behind a button; another one outside.
+        response.end(`<!doctype html><title>Compose</title><input type="file" id="outside" style="display:none">
+          <div role="dialog" aria-label="Create post"><button onclick="document.getElementById('inside').click()">Add photos or video</button>
+          <input type="file" id="inside" multiple style="display:none"><p id="chosen">none</p></div>
+          <script>for (const id of ['inside', 'outside']) document.getElementById(id).addEventListener('change', event =>
+            { document.getElementById('chosen').textContent = id + ': ' + Array.from(event.target.files).map(file => file.name + ' ' + file.size).join(', '); });</script>`);
+        return;
+      }
       response.end(`<!doctype html><title>Store admin</title><h1>Lure 7cm</h1><p>Stock now: ${stock}</p>
         <form method="post" action="/product"><label>Stock <input name="stock" value="${stock}"></label><button type="submit">Save</button></form>
         <a href="${elsewhere.origin}/">Partner site</a><div style="height:3000px"></div><p>Bottom of page</p>`);
@@ -70,6 +80,7 @@ describe('remote sessions in the owner\'s Chrome', { skip: ownChromeUnavailable(
         const launch = ownChromeLauncher({ bridge, bindings: BrowserBindings.in(dataDir), allowUrl: url => sessions.allowed(url), sleep: ms => new Promise(done => setTimeout(done, ms)), connectWaitMs: 5000 });
         return await launch(join(dataDir, 'chrome-profiles', 'remote-control')).openPage() as ChromeCdpPage;
       },
+      mediaFile: async file => { uploads.push(file.grant); const path = join(dataDir, file.filename); writeFileSync(path, 'x'.repeat(file.bytes)); return path; },
     });
   });
 
@@ -125,6 +136,17 @@ describe('remote sessions in the owner\'s Chrome', { skip: ownChromeUnavailable(
     const link = top.elements.find(element => element.role === 'link' && element.name === 'Partner site')!;
     await assert.rejects(sessions.handle({ op: 'act', session_id: snap.session_id, action: { kind: 'click', ref: link.ref } }),
       (error: unknown) => error instanceof RemoteError && error.code === 'SITE_NOT_ALLOWED');
+  });
+
+  test('E66 upload: the hub media goes into the file input of the open dialog (hidden behind its button), not the one outside', async () => {
+    const compose = await sessions.handle({ op: 'open', url: `${store.origin}/compose` }) as RemoteSnapshot;
+    const file = { file_id: 'f1', sha256: 'a'.repeat(64), bytes: 1234, filename: 'lure.mp4', mime: 'video/mp4', grant: 'rg_test' };
+    const after = await sessions.handle({ op: 'act', session_id: compose.session_id, action: { kind: 'upload', files: [file] } }) as RemoteSnapshot;
+    assert.match(after.text, /inside: lure\.mp4 1234/);
+    assert.deepEqual(uploads, ['rg_test'], 'downloaded with the hub grant');
+    await assert.rejects(sessions.handle({ op: 'act', session_id: compose.session_id, action: { kind: 'upload', files: [] } }),
+      (error: unknown) => error instanceof RemoteError && error.code === 'INVALID_ACTION');
+    await sessions.handle({ op: 'close', session_id: compose.session_id });
   });
 
   test('close ends the session and its tab', async () => {

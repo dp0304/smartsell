@@ -123,6 +123,7 @@ export const toolSchemas = {
       z.object({ kind: z.literal('scroll'), dy: z.number().min(-5000).max(5000), dx: z.number().min(-5000).max(5000).optional() }).strict(),
       z.object({ kind: z.literal('back') }).strict(),
       z.object({ kind: z.literal('wait'), ms: z.number().int().min(0).max(10000) }).strict(),
+      z.object({ kind: z.literal('upload'), media_ids: z.array(uuid()).min(1).max(4), ref: elementRef().optional() }).strict(),
       z.object({ kind: z.literal('close') }).strict(),
     ]),
   }).strict(),

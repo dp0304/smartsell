@@ -20,7 +20,8 @@ import type { ChromeCdpPage } from '../drivers/cdp-page.ts';
 import { RemoteAgent } from '../remote/agent.ts';
 import { CommentsAgent } from './comments-agent.ts';
 import { systemAdb, type Adb } from '../remote/android.ts';
-import { RemoteSessions } from '../remote/sessions.ts';
+import { RemoteSessions, type RemoteFile } from '../remote/sessions.ts';
+import type { ClaimedJob, JobMedia } from './contracts.ts';
 import { chromeLauncher, Profiles, type BrowserLauncher } from './profiles.ts';
 import { HubProtocol, type HubApi } from './protocol.ts';
 import { Supervisor } from './supervisor.ts';
@@ -192,6 +193,14 @@ export function createWorkerRuntime(options: WorkerRuntimeOptions) {
         sites: (): readonly string[] => remote.settings?.browser.sites ?? settings.browser.sites,
         // Fixture pages are plain http on loopback; only in test mode (§8.14).
         allowLoopbackHttp: switches.platformOrigins !== null, sleep: ms => clock.sleep(ms),
+        // E66: the hub's grant stands in for a job: downloaded into the media cache, released right after.
+        mediaFile: async (file: RemoteFile) => {
+          const grant = { job_id: file.grant, fencing_token: 1 } as ClaimedJob;
+          try {
+            return await media.ensure(grant, { file_id: file.file_id, sha256: file.sha256, bytes: file.bytes, mime: file.mime, filename: file.filename,
+              kind: file.mime.startsWith('image/') ? 'image' : 'video', duration_ms: null, width: null, height: null } as JobMedia);
+          } finally { media.release(file.grant); }
+        },
         openPage: async () => {
           const launch = ownChromeLauncher({ bridge, bindings: BrowserBindings.in(options.dataDir), allowUrl: url => remoteSessions!.allowed(url), sleep: ms => clock.sleep(ms) });
           return await launch(join(options.dataDir, 'chrome-profiles', 'remote-control')).openPage() as ChromeCdpPage;

@@ -102,6 +102,21 @@ export class RemoteBroker {
   }
 
   sessionMachine(sessionId: string) { return this.#sessions.get(sessionId); }
+
+  readonly #grants = new Map<string, { workspaceId: string; deviceId: string; fileIds: string[]; expiresAt: number }>();
+  /** E66: lets one machine download these files for an upload step in a browser session (a few minutes, in memory). */
+  grantMedia(workspaceId: string, deviceId: string, fileIds: readonly string[], ttlMs = 10 * 60_000) {
+    const now = this.#now();
+    for (const [id, grant] of this.#grants) if (grant.expiresAt <= now) this.#grants.delete(id);
+    const id = `rg_${randomUUID().replace(/-/g, '')}`;
+    this.#grants.set(id, { workspaceId, deviceId, fileIds: [...fileIds], expiresAt: now + ttlMs });
+    return id;
+  }
+  /** The grant when it is live and covers this machine and file. */
+  mediaGrant(id: string, workspaceId: string, deviceId: string, fileId: string) {
+    const grant = this.#grants.get(id);
+    return !!grant && grant.expiresAt > this.#now() && grant.workspaceId === workspaceId && grant.deviceId === deviceId && grant.fileIds.includes(fileId);
+  }
 }
 
 let shared: RemoteBroker | undefined;

@@ -1,5 +1,6 @@
 import { Problem, type Context, type Data, type PublishPostPayload, type Row } from '@smartsell/contracts';
 import { JOB, isTerminal, locate } from './model.js';
+import { remoteBroker } from '../remote/broker.js';
 
 export const EVIDENCE_MAX_BYTES = 4 * 1024 * 1024;
 export const EVIDENCE_PER_JOB = 20;
@@ -11,6 +12,12 @@ const EVIDENCE_MIME = ['image/jpeg', 'image/png'] as const;
  */
 export function authorizeMediaRead(ctx: Context, device: Row, input: { fileId: string; jobId: string; fence: number }) {
   const job = locate(ctx, JOB, input.jobId);
+  // E66: an upload step of remote control reads with the hub's short grant instead of a job.
+  if (!job && input.jobId.startsWith('rg_') && input.fence === 1 && remoteBroker().mediaGrant(input.jobId, ctx.workspaceId, device.id, input.fileId)) {
+    const file = locate(ctx, 'file_object', input.fileId);
+    if (!file || file.deleted_at || typeof file.storage_key !== 'string') throw new Problem(404, 'MEDIA_NOT_FOUND', 'The file is not stored on this hub');
+    return { storage_key: file.storage_key, byte_size: Number(file.size_bytes ?? file.byte_size), sha256: String(file.sha256), mime: String(file.mime_type ?? 'application/octet-stream') };
+  }
   if (!job || job.device_id !== device.id) throw new Problem(403, 'MEDIA_FORBIDDEN', 'This machine is not assigned to the job');
   if (Number(job.fencing_token) !== input.fence) throw new Problem(409, 'JOB_FENCE_LOST', 'The lease for this job has moved on');
   if (isTerminal(job)) throw new Problem(403, 'MEDIA_FORBIDDEN', 'The job has ended');
