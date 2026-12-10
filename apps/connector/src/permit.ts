@@ -1,4 +1,5 @@
 import { fields, opaqueId, parseChoice, positiveInteger, sha256, timestamp } from '../../../packages/connector-tasks/src/index.ts';
+import { plainHttpHub } from '../../../packages/contracts/src/tailnet.ts';
 
 export const denyReasons = ['outside_window', 'daily_cap', 'emergency_halt', 'auto_stopped', 'terms_version_outdated'] as const;
 export type PermitDenied = { decision: 'denied'; deny_reason: typeof denyReasons[number] };
@@ -59,7 +60,7 @@ export class TransportSubmitPermitClient implements SubmitPermitClient {
 export class HttpSubmitPermitClient extends TransportSubmitPermitClient {
   constructor(origin: string, bearer: () => string, fetcher: typeof fetch = fetch) {
     const url = new URL(origin);
-    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    const local = plainHttpHub(url.hostname);   // loopback, or a Tailscale address (encrypted by the tunnel)
     if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
       throw new TypeError('Expected an HTTPS API origin or a loopback HTTP API origin');
     }

@@ -832,3 +832,18 @@ test('docs/hub-setup.md exists and names every hub command', () => {
   }
   assert.ok(dirname(fileURLToPath(import.meta.url)).endsWith(join('src', 'hub')));
 });
+
+test('E63 a hub may listen directly on its Tailscale address over http only when asked to, never on 0.0.0.0', () => {
+  const direct = { SMARTSELL_HUB_TAILNET_HTTP: '1', HOST: '100.94.249.83', PUBLIC_ORIGIN: 'http://100.94.249.83:3401' };
+  const config = configuration(hubEnv(direct));
+  assert.deepEqual([config.origin, config.host, config.secureCookie], ['http://100.94.249.83:3401', '100.94.249.83', false]);
+  // Without the switch nothing changes.
+  hubCode(hubEnv({ HOST: '100.94.249.83', PUBLIC_ORIGIN: 'http://100.94.249.83:3401' }), 'HUB_PUBLIC_ORIGIN_NOT_HTTPS');
+  // With it, only the same Tailscale address on both sides, with a port.
+  hubCode(hubEnv({ ...direct, HOST: '0.0.0.0' }), 'HUB_TAILNET_HTTP_INVALID');
+  hubCode(hubEnv({ ...direct, HOST: '127.0.0.1' }), 'HUB_TAILNET_HTTP_INVALID');
+  hubCode(hubEnv({ ...direct, HOST: '192.168.1.20', PUBLIC_ORIGIN: 'http://192.168.1.20:3401' }), 'HUB_TAILNET_HTTP_INVALID');
+  hubCode(hubEnv({ ...direct, HOST: '100.128.0.1', PUBLIC_ORIGIN: 'http://100.128.0.1:3401' }), 'HUB_TAILNET_HTTP_INVALID');
+  hubCode(hubEnv({ ...direct, PUBLIC_ORIGIN: 'http://100.94.249.84:3401' }), 'HUB_TAILNET_HTTP_INVALID');
+  hubCode(hubEnv({ ...direct, PUBLIC_ORIGIN: 'http://hub.tail1234.ts.net:3401' }), 'HUB_TAILNET_HTTP_INVALID');
+});

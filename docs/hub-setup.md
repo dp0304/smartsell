@@ -134,6 +134,20 @@ https://hub.tail1234.ts.net/setup#setup-token=<64 位十六進位>
 
 `hub.env` 只接受這些鍵：`APP_SECRET`、`SETUP_TOKEN`、`PUBLIC_ORIGIN`、`PORT`、`SMARTSELL_DATA_FILE`、`MEDIA_DIRECTORY`、`SMARTSELL_MAX_UPLOAD_BYTES`、`SMARTSELL_WEB_DIST`。其他鍵會被忽略並在啟動時提示。
 
+### 2b. 沒有 HTTPS 憑證時：中樞直接聽在 Tailscale 位址（http）
+
+如果 tailnet 不能開 HTTPS Certificates，中樞可以不經過 `tailscale serve`，直接聽在這台機器的 Tailscale 位址上。連線仍然走 Tailscale 的加密通道，也只有 tailnet 內的機器連得到；但網址是 `http://<Tailscale 位址>:3401`，瀏覽器會標示「不安全」，登入 cookie 也不帶 `Secure`。能開 HTTPS 時請用上面的正常做法。
+
+1. 查這台機器的 Tailscale 位址：`tailscale ip -4`（例如 `100.94.249.83`）。
+2. `hub.env` 的 `PUBLIC_ORIGIN` 設成 `http://100.94.249.83:3401`（`APP_SECRET`、`SETUP_TOKEN` 照常用 `pnpm hub:init` 產生，或自己用 `openssl rand -hex 32` 產生；檔案權限 600）。
+3. 啟動時在 `hub.env` 以外設定兩個環境變數：
+
+   ```bash
+   HOST=100.94.249.83 SMARTSELL_HUB_TAILNET_HTTP=1 pnpm hub
+   ```
+
+規則：`HOST` 必須和 `PUBLIC_ORIGIN` 是**同一個** Tailscale 位址（`100.64.0.0/10`），而且要帶連接埠；`0.0.0.0`、`127.0.0.1`、區網位址或 `.ts.net` 名稱都會被拒絕（`HUB_TAILNET_HTTP_INVALID`），因為 `0.0.0.0` 會讓同一個區網的任何人連到中樞。Worker 只對 Tailscale 位址與本機接受 `http://`，其他 `http://` 位址一律拒絕配對。Tailscale 位址固定不變，除非這台機器從 tailnet 移除後重新加入；位址變了，所有 Worker 要重新配對。
+
 ## 3. 安裝為服務：`pnpm hub:service install`（在中樞上）
 
 ```bash

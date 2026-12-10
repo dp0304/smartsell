@@ -7,6 +7,7 @@ import type { ClaimRequest, ClaimResponse, GoRequest, GoResponse, HeartbeatV2Req
 import type { MachineProxyReport, MachineTasksRequest, MachineTasksResponse, SessionTransferStep, SessionTransferStepResponse } from '../../../packages/contracts/src/machine-tasks.ts';
 import type { CommentsNextRequest, CommentsNextResponse, CommentsReport, CommentsReportAnswer } from '../../../packages/contracts/src/comments.ts';
 import { guardSocketTypeOfService } from './socket-guard.ts';
+import { plainHttpHub } from '../../../packages/contracts/src/tailnet.ts';
 
 // Every signed hub request goes through global fetch: keep a reset hub connection from crashing the Worker (socket-guard.ts).
 guardSocketTypeOfService();
@@ -60,7 +61,7 @@ const attemptPaths = {
 
 export function apiOrigin(origin: string): string {
   const endpoint = new URL(origin);
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname);
+  const loopback = plainHttpHub(endpoint.hostname);   // loopback, or a Tailscale address (encrypted by the tunnel)
   if ((endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && loopback)) || endpoint.username || endpoint.password ||
     endpoint.pathname !== '/' || endpoint.search || endpoint.hash) throw new TypeError('Expected an HTTPS API origin or a loopback HTTP API origin');
   return endpoint.origin;

@@ -84,3 +84,18 @@ test('loopback grant only accepts its own callback path, Host, Origin, state and
     await assert.rejects(fetch(callback));
   } finally { abort.abort(); await grant.catch(() => {}); }
 });
+
+test('E63 a Worker pairs with a hub on a Tailscale address over http, but never with plain http anywhere else', async () => {
+  const { tailnetAddress } = await import('../../packages/contracts/src/tailnet.ts');
+  const { safeWebUrl } = await import('../../apps/connector-desktop/src/app/notify.ts');
+  const { apiOrigin } = await import('../../apps/connector/src/device-client.ts');
+  assert.deepEqual(parseWorkbenchAddress('http://100.94.249.83:3401'), { origin: 'http://100.94.249.83:3401' });
+  assert.equal(apiOrigin('http://100.64.0.1:3401/'), 'http://100.64.0.1:3401');
+  for (const address of ['http://192.168.1.20:3401', 'http://100.128.0.1:3401', 'http://100.63.255.255:3401', 'http://hub.tail1234.ts.net', 'http://10.0.0.5']) {
+    assert.throws(() => parseWorkbenchAddress(address), Error, address);
+  }
+  assert.equal(safeWebUrl('http://100.94.249.83:3401/app/w'), 'http://100.94.249.83:3401/app/w');
+  assert.equal(safeWebUrl('http://192.168.1.20:3401/app/w'), null);
+  assert.deepEqual(['100.64.0.0', '100.127.255.255', '100.100.100.100', '100.63.0.1', '100.128.0.1', '100.64.0.256', '1100.64.0.1'].map(tailnetAddress),
+    [true, true, true, false, false, false, false]);
+});

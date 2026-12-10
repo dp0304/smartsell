@@ -2,6 +2,8 @@
 // Notification class is injected so this module runs in node:test. Owner
 // copy is zh-Hant; clicking a notification opens its web_url when it has one.
 
+import { plainHttpHub } from '../../../../packages/contracts/src/tailnet.ts';
+
 export interface NotificationLike {
   show(): void;
   on(event: 'click', listener: () => void): unknown;
@@ -31,7 +33,7 @@ export function safeWebUrl(url: string | null | undefined): string | null {
   if (!url) return null;
   const parsed = URL.parse(url);
   if (!parsed || parsed.username || parsed.password) return null;
-  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+  const loopback = plainHttpHub(parsed.hostname);   // loopback, or a Tailscale address (encrypted by the tunnel)
   if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && loopback)) return null;
   return parsed.href;
 }

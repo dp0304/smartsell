@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { trafficHostConfig } from './integration/traffic-host.js';
 import { productionSemantics } from './production.js';
 import { loopbackHost } from './setup-policy.js';
+import { tailnetAddress } from '../../../packages/contracts/src/tailnet.ts';
 
 const roles = ['api', 'mcp', 'worker', 'media', 'scheduler', 'ingress', 'public'] as const;
 export type ProcessRole = typeof roles[number];
@@ -148,6 +149,16 @@ export function fastifyTrustProxy(value: TrustProxy) {
   return typeof value === 'number' ? (_address: string, hop: number) => hop < value : value;
 }
 
+/**
+ * E63: a hub may listen directly on this machine's Tailscale address over http (SMARTSELL_HUB_TAILNET_HTTP=1), for a
+ * tailnet without HTTPS certificates. The traffic is still encrypted by Tailscale and reachable only inside the tailnet;
+ * HOST must be that same 100.64.0.0/10 address (never 0.0.0.0, which would also open the hub to the local network).
+ */
+function tailnetDirect(env: NodeJS.ProcessEnv, publicUrl: URL, host: string) {
+  return env.SMARTSELL_HUB_TAILNET_HTTP === '1' && publicUrl.protocol === 'http:' && !!publicUrl.port &&
+    tailnetAddress(publicUrl.hostname) && host === publicUrl.hostname;
+}
+
 /** Hub-mode validation (§2.3). Messages are owner-facing; they are printed and written to status.json. */
 function validateHub(env: NodeJS.ProcessEnv, publicUrl: URL, host: string, selected: string, secret: string, setupToken: string | undefined) {
   const testHttp = env.NODE_ENV === 'test' && env.SMARTSELL_HUB_TEST_HTTP === '1';
@@ -155,7 +166,11 @@ function validateHub(env: NodeJS.ProcessEnv, publicUrl: URL, host: string, selec
     throw new HubConfigError('HUB_PUBLIC_ORIGIN_MISSING', '中樞設定錯誤：缺少 PUBLIC_ORIGIN。請執行 pnpm hub:init，它會從 Tailscale 讀出 https://<機器>.<tailnet>.ts.net 並寫入 hub.env。');
   }
   const testOrigin = testHttp && publicUrl.protocol === 'http:' && publicUrl.hostname === '127.0.0.1' && !!publicUrl.port;
-  if (!testOrigin) {
+  const direct = tailnetDirect(env, publicUrl, host);
+  if (env.SMARTSELL_HUB_TAILNET_HTTP === '1' && !direct) {
+    throw new HubConfigError('HUB_TAILNET_HTTP_INVALID', `中樞設定錯誤：SMARTSELL_HUB_TAILNET_HTTP=1 時，PUBLIC_ORIGIN 必須是 http://<這台機器的 Tailscale 位址>:<PORT>，HOST 必須是同一個 Tailscale 位址（目前 PUBLIC_ORIGIN 是 ${publicUrl.origin}，HOST 是 ${host}）。`);
+  }
+  if (!testOrigin && !direct) {
     if (publicUrl.protocol !== 'https:') {
       throw new HubConfigError('HUB_PUBLIC_ORIGIN_NOT_HTTPS', `中樞設定錯誤：PUBLIC_ORIGIN 必須是 https 網址（目前是 ${publicUrl.origin}）。請重跑 pnpm hub:init。`);
     }
@@ -163,7 +178,7 @@ function validateHub(env: NodeJS.ProcessEnv, publicUrl: URL, host: string, selec
       throw new HubConfigError('HUB_PUBLIC_ORIGIN_NOT_TAILNET', `中樞設定錯誤：PUBLIC_ORIGIN 必須是 Tailscale 的 .ts.net 網址（目前是 ${publicUrl.hostname}）。若使用自己的網域，請在 hub.env 以外另設 SMARTSELL_HUB_ANY_ORIGIN=1。`);
     }
   }
-  if (!loopbackHost(host)) {
+  if (!loopbackHost(host) && !direct) {
     throw new HubConfigError('HUB_HOST_NOT_LOOPBACK', `中樞設定錯誤：HOST 必須是 127.0.0.1（目前是 ${host}）。對外連線一律經由 tailscale serve，請移除 HOST 設定。`);
   }
   if (selected !== 'all') throw new HubConfigError('HUB_ROLE_NOT_ALL', '中樞設定錯誤：中樞只能以 ROLE=all 執行，請移除 ROLE 設定。');
@@ -219,7 +234,7 @@ export function configuration(env: NodeJS.ProcessEnv = process.env) {
     (setupToken !== undefined && (!randomHex(setupToken) || setupToken === secret)))) {
     throw new Error('Production requires DATABASE_URL, HTTPS PUBLIC_ORIGIN, and a random 32-byte hex APP_SECRET. SETUP_TOKEN, if set, must be independently generated');
   }
-  if (!databaseUrl && (!['127.0.0.1', 'localhost', '::1'].includes(host) || selected !== 'all')) {
+  if (!databaseUrl && (!(['127.0.0.1', 'localhost', '::1'].includes(host) || (hub && tailnetDirect(env, publicUrl, host))) || selected !== 'all')) {
     throw new Error('Development file storage requires a loopback HOST and ROLE=all');
   }
   const portalOrigin = env.PORTAL_ORIGIN;
